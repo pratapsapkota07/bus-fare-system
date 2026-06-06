@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>RFID Bus Fare Collection System</title>
+<link rel="stylesheet" href="/login/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+<!-- Navigation -->
+<nav>
+  <div class="logo">Tap &amp; Pay</div>
+
+  <!-- hamburger toggle (shows on mobile) -->
+  <button class="nav-toggle" id="nav-toggle" aria-label="Menu">
+    <i class="fas fa-bars"></i>
+  </button>
+
+  <ul id="nav-menu">
+    <li><a href="#home">Home</a></li>
+    <li><a href="#features">Features</a></li>
+    <li><a href="#about">About</a></li>
+    <li><a href="#contact">Contact</a></li>
+  </ul>
+</nav>
+
+<section class="hero" id="home">
+    <div class="hero-content">
+        <h1>RFID-Based Bus <br> Fare Collection<br>System</h1>
+        <p>
+            No conductors, no cash handling —
+            just tap your card and ride.
+            Seamless payments for passengers,
+            powerful analytics for administrators.
+        </p>
+        <div class="buttons">
+          <button onclick="window.location.href='/login/passenger'">Passenger Login</button>
+          <button class="admin" onclick="window.location.href='/login/operator'">Operator Login</button>
+        </div>
+    </div>
+</section>
+
+<!-- Features -->
+<section class="features" id="features">
+<h2>System Features</h2>
+<div class="cards">
+  <div class="card">
+    <i class="fas fa-id-card"></i>
+    <h3>RFID Smart Card Authentication</h3>
+    <p>Passengers use RFID-enabled cards for secure and quick identification.</p>
+  </div>
+  <div class="card">
+    <i class="fas fa-wallet"></i>
+    <h3>Cashless Transactions</h3>
+    <p>Travel conveniently without carrying cash or purchasing paper tickets.</p>
+  </div>
+  <div class="card">
+    <i class="fas fa-user-circle"></i>
+    <h3>Passenger Account Management</h3>
+    <p>Users can view balances, recharge cards, and access travel history.</p>
+  </div>
+  <div class="card">
+    <i class="fas fa-user-shield"></i>
+    <h3>Admin Dashboard</h3>
+    <p>Administrators can manage buses, routes, fares, passengers, and system operations.</p>
+  </div>
+  <div class="card">
+    <i class="fas fa-chart-line"></i>
+    <h3>Revenue &amp; Analytics</h3>
+    <p>Real-time reports and analytics help monitor income and operational performance.</p>
+  </div>
+  <div class="card">
+    <i class="fas fa-shield-halved"></i>
+    <h3>Secure &amp; Transparent</h3>
+    <p>Digital transactions reduce fraud and ensure accurate fare collection records.</p>
+  </div>
+</div>
+</section>
+
+<!-- About -->
+<section class="about" id="about">
+<h2>About Our System</h2>
+<p>
+  The RFID-Based Bus Fare Collection System is a smart
+  public transportation solution that uses RFID cards to
+  automate fare collection. Passengers simply tap their
+  RFID cards while boarding, enabling quick and secure
+  fare deduction without the need for cash. The system
+  improves travel efficiency by reducing manual fare collection,
+  minimizing errors and fraud, and maintaining accurate transaction
+  records. An integrated admin dashboard provides real-time management
+  of passengers, RFID cards, routes,
+  and revenue, ensuring efficient monitoring and streamlined transport operations.
+</p>
+</section>
+
+<footer id="contact">
+    <h2>RFID-Based Conductor-Free Bus Fare Collection System</h2>
+    <p>support@rfidbus.com</p>
+    <p>+977-98XXXXXXXX</p>
+    <p>&copy; 2026 Tap &amp; Pay. All Rights Reserved.</p>
+</footer>
+
+<script src="/login/script.js"></script>
+</body>
+</html>

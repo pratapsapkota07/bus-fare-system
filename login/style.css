@@ -1,0 +1,134 @@
+html, body {
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+    scroll-behavior: smooth;
+    font-family: Poppins, sans-serif;
+}
+
+nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 clamp(10px, 4vw, 60px);
+    height: 70px;
+    background: #f8fafcdc;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    box-sizing: border-box;
+    z-index: 1000;
+}
+
+.logo {
+    font-size: clamp(1.2rem, 2vw, 2rem);
+    font-weight: bold;
+    color: #21596c;
+}
+
+nav ul {
+    display: flex;
+    flex-wrap: nowrap;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+nav ul li a {
+    text-decoration: none;
+    color: #111;
+    font-size: clamp(1.2rem, 1.2vw, 1.6rem);
+    white-space: nowrap;
+    position: relative;
+    padding: 8px 16px;
+    border-radius: 25px;
+    transition: 0.3s;
+}
+
+nav ul li a:hover,
+nav ul li a.active {
+    background: #21596c;
+    color: white;
+}
+
+.hero {
+    min-height: 100vh;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    background:
+        linear-gradient(
+            90deg,
+            rgba(77, 88, 92, 0.92) 0%,
+            rgba(33, 89, 108, .78) 45%,
+            rgba(42, 97, 116, 0.45) 70%,
+            rgba(33, 89, 108, .15) 100%
+        ),
+        url("bus1.png");
+    background-size: cover;
+    background-repeat: no-repeat;
+    background-position: center center;
+}
+
+.hero-content {
+    max-width: 600px;
+    color: white;
+    background: transparent;
+    padding: clamp(15px, 3vw, 30px);
+}
+
+.hero-content h1 {
+    font-size: clamp(2rem, 5vw, 4.5rem);
+    font-weight: 600;
+    line-height: 1.2;
+    margin-bottom: 20px;
+}
+
+.hero-content p {
+    font-size: clamp(1rem, 2vw, 1.3rem);
+    line-height: 1.8;
+    margin-bottom: 10px;
+}
+
+.features {
+    padding: 80px 8%;
+    background: white;
+    text-align: center;
+}
+
+.features h2 {
+    margin-bottom: 30px;
+    font-size: clamp(1.4rem, 3vw, 2.5rem);
+}
+
+.cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: clamp(15px, 2vw, 25px);
+}
+
+.card {
+    background: #EAF6F9;
+    padding: clamp(10px, 2vw, 18px);
+    border-radius: 15px;
+    transition: .4s;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+}
+
+.card i {
+    font-size: 40px;
+    color: #0d6efd;
+    margin-bottom: 15px;
+    width: 70px;
+    height: 70px;
+    line-height: 70px;
+    text-align: center;
+    border-radius: 50%;
+    background: #eef5ff;
+    border: 2px solid #d9e9ff;
+}

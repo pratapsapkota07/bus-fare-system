@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Operator Dashboard</title>
+<link rel="stylesheet" href="/operator/style.css">
+</head>
+<body>
+  <div class="page">
+    <div class="shell">
+
+      <!-- Header -->
+      <div class="top-row">
+        <div class="id-block">
+          <p class="eyebrow">Operator Dashboard</p>
+          <h1 id="op-driver" class="h1">Operator</h1>
+          <p class="sub"><span id="op-driver-id"></span> · Bus <span id="op-bus">NP-2847</span></p>
+        </div>
+        <div class="top-actions">
+          <span id="op-badge" class="badge live">On duty</span>
+          <button class="btn-ghost btn-sm" id="edit-profile-btn">Edit Profile</button>
+          <button class="btn-ghost btn-sm" id="logout-btn">Log out</button>
+        </div>
+      </div>
+
+      <!-- KPI strip (top, glanceable) -->
+      <div class="stat-grid">
+        <div class="stat-card"><span class="stat-ico">₨</span><div><p class="stat-lbl">Revenue today</p><p id="stat-revenue" class="stat-val">—</p></div></div>
+        <div class="stat-card"><span class="stat-ico">◉</span><div><p class="stat-lbl">Passengers</p><p id="stat-passengers" class="stat-val">—</p></div></div>
+        <div class="stat-card"><span class="stat-ico">▤</span><div><p class="stat-lbl">Card fares</p><p id="stat-card-rev" class="stat-val">—</p></div></div>
+        <div class="stat-card"><span class="stat-ico">✚</span><div><p class="stat-lbl">Cash collected</p><p id="stat-cash-rev" class="stat-val">—</p></div></div>
+      </div>
+
+      <!-- Two-column workspace -->
+      <div class="workspace">
+
+        <!-- LEFT: primary — live route control -->
+        <div class="col-main">
+          <div class="panel stop-panel">
+            <div class="panel-head">
+              <span class="panel-title live-title">Live Route Position</span>
+              <span class="muted-note" id="op-route-name"></span>
+              <span class="muted-note" id="stop-updated"></span>
+            </div>
+            <div class="stop-body">
+              <div class="route-select-row" id="route-select-row">
+                <div>
+                  <label class="field-label">Route for this bus</label>
+                  <select id="route-select"></select>
+                </div>
+                <button class="btn" id="set-route-btn">Start route</button>
+              </div>
+
+              <div id="stop-tracker" style="display:none">
+                <div class="cs-row">
+                  <div class="current-stop-box">
+                    <span class="cs-label">Currently at</span>
+                    <span class="cs-name" id="cs-name">—</span>
+                  </div>
+                  <div class="onboard-box">
+                    <span class="onboard-num" id="onboard-count">0</span>
+                    <span class="onboard-lbl">on board</span>
+                  </div>
+                </div>
+
+                <div class="stop-line" id="stop-line"></div>
+
+                <div class="stop-controls">
+                  <div class="jump-wrap">
+                    <label class="field-label">Jump / correct</label>
+                    <select id="jump-select"></select>
+                  </div>
+                  <div class="stop-btns">
+                    <button class="btn-ghost" id="change-route-btn">Change route</button>
+                    <button class="btn-danger-outline" id="end-route-btn">End route</button>
+                    <button class="btn btn-next" id="next-stop-btn">Next stop →</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: secondary — settlement + recent taps -->
+        <div class="col-side">
+
+          <!-- CASH SETTLEMENT -->
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Cash Settlement</span>
+            </div>
+            <div class="settle-body">
+              <p class="settle-intro">Passenger short on balance? Enter their ride code, then tap your master card.</p>
+              <div class="settle-entry">
+                <div class="code-field">
+                  <label class="field-label">Ride code</label>
+                  <div class="code-input-wrap">
+                    <span class="code-prefix">RIDE-</span>
+                    <input type="text" id="ride-code-input" placeholder="XXXX" maxlength="6" autocomplete="off" style="text-transform:uppercase">
+                  </div>
+                </div>
+                <button class="btn" id="lookup-code-btn">Look up</button>
+              </div>
+
+              <div id="ride-detail" class="ride-detail" style="display:none">
+                <div class="ride-detail-grid">
+                  <div><span class="rd-lbl">Passenger</span><span class="rd-val" id="rd-passenger">—</span></div>
+                  <div><span class="rd-lbl">Route</span><span class="rd-val" id="rd-route">—</span></div>
+                  <div><span class="rd-lbl">Full fare</span><span class="rd-val" id="rd-fare">—</span></div>
+                  <div><span class="rd-lbl">Paid from balance</span><span class="rd-val" id="rd-paid">—</span></div>
+                  <div><span class="rd-lbl">Cash owed</span><span class="rd-val rd-owed" id="rd-shortfall">—</span></div>
+                </div>
+                <div class="settle-action" id="settle-action">
+                  <p class="settle-hint">Collect the cash, then <b>tap your master card</b> to confirm.</p>
+                  <div class="settle-master-row">
+                    <input type="text" id="master-uid-input" placeholder="Master UID (or tap reader)" autocomplete="off" style="text-transform:uppercase">
+                    <button class="btn" id="settle-btn">Confirm</button>
+                  </div>
+                </div>
+                <p class="settle-done" id="settle-done" style="display:none">✓ Settled — cash recorded.</p>
+              </div>
+              <p class="field-error" id="settle-error"></p>
+            </div>
+            <div class="settle-history">
+              <div class="settle-history-head">
+                <span>Recent cash settlements</span>
+                <div class="hist-tools">
+                  <input type="date" id="settle-date" class="date-input" title="Filter by date">
+                  <button class="icon-btn" id="settle-clear" title="Clear filter">✕</button>
+                  <button class="icon-btn dl" id="settle-download" title="Download PDF">↓ PDF</button>
+                </div>
+              </div>
+              <div id="settle-list"></div>
+              <div class="pager" id="settle-pager"></div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- RECENT TAPS — full width below the two columns -->
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Recent taps</span>
+          <div class="hist-tools">
+            <input type="date" id="taps-date" class="date-input" title="Filter by date">
+            <button class="icon-btn" id="taps-clear" title="Clear filter">✕</button>
+            <button class="icon-btn dl" id="taps-download" title="Download PDF">↓ PDF</button>
+          </div>
+        </div>
+        <div id="tx-list"></div>
+        <div class="pager" id="taps-pager"></div>
+      </div>
+
+      <p class="footer-note">Recharge is automatic — operators no longer approve top-ups.</p>
+    </div>
+  </div>
+
+  <!-- Edit Profile modal -->
+  <div class="overlay" id="profile-overlay">
+    <div class="modal">
+      <h2 class="modal-title">Edit Profile</h2>
+      <p class="modal-sub">Update your name or password.</p>
+      <label class="field-label" for="pf-name">Full Name</label>
+      <input class="input" type="text" id="pf-name" autocomplete="off">
+      <label class="field-label" for="pf-pin">New Password (leave blank to keep current)</label>
+      <input class="input" type="password" id="pf-pin" placeholder="••••" autocomplete="off">
+      <p class="field-error" id="pf-error"></p>
+      <div class="modal-actions">
+        <button class="btn-ghost" id="pf-cancel">Cancel</button>
+        <button class="btn" id="pf-save">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+<script src="/operator/script.js"></script>
+</body>
+</html>

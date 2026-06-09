@@ -132,6 +132,55 @@ def init_db():
     conn.commit(); conn.close()
 
 
+# ==================== Layer 1: fare engine ====================
+
+def rate_per_km(s):
+    """Fuel-derived per-km, per-passenger rate.
+       fuel_price / efficiency = Rs fuel per km for the bus.
+       * margin  -> full cost (fuel is a fraction of real cost).
+       / avg_passengers -> cost shared across riders."""
+    try:
+        r = (s["fuel_price"] / s["efficiency"]) * s["margin"] / s["avg_passengers"]
+    except (ZeroDivisionError, TypeError):
+        r = 0
+    return round(r, 2)
+
+
+def get_settings(conn=None):
+    own = conn is None
+    if own:
+        conn = db()
+    s = conn.execute("SELECT * FROM fare_settings WHERE id=1").fetchone()
+    if own:
+        conn.close()
+    return s
+
+
+def compute_fare(route_id, from_seq, to_seq, conn=None):
+    """Fare for travelling from stop seq `from_seq` to `to_seq` on a route.
+       = base_fare + sum(segment_distance * rate_per_km) over travelled segments,
+       each segment floored at min_segment. Direction-agnostic (abs)."""
+    own = conn is None
+    if own:
+        conn = db()
+    s = get_settings(conn)
+    rate = rate_per_km(s)
+    lo, hi = sorted((int(from_seq), int(to_seq)))
+    seg_rows = conn.execute(
+        "SELECT seq, dist_to_next FROM stops WHERE route_id=? AND seq>=? AND seq<? ORDER BY seq",
+        (route_id, lo, hi)).fetchall()
+    total = float(s["base_fare"])
+    breakdown = []
+    for row in seg_rows:
+        seg_fare = max(float(s["min_segment"]), round(row["dist_to_next"] * rate, 2))
+        total += seg_fare
+        breakdown.append({"seq": row["seq"], "dist": row["dist_to_next"], "fare": round(seg_fare, 2)})
+    if own:
+        conn.close()
+    return {"total": round(total, 2), "rate_per_km": rate,
+            "base_fare": float(s["base_fare"]), "segments": breakdown}
+
+
 # ==================== Start ====================
 
 if __name__ == "__main__":

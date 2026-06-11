@@ -6,7 +6,7 @@ Run:
   2. python app.py
   3. open http://localhost:5000
 """
-import sqlite3, threading, os
+import sqlite3, threading, os, random, string
 from datetime import datetime
 from flask import Flask, request, jsonify
 
@@ -179,6 +179,154 @@ def compute_fare(route_id, from_seq, to_seq, conn=None):
         conn.close()
     return {"total": round(total, 2), "rate_per_km": rate,
             "base_fare": float(s["base_fare"]), "segments": breakdown}
+
+
+# ==================== Core: process a tap (Layer 3: tap-on / tap-off) ====================
+
+def _ride_code():
+    return "RIDE-" + "".join(random.choices("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", k=4))
+
+
+def _norm_ride_code(code):
+    """Accept a ride code with or without the 'RIDE-' prefix; return canonical 'RIDE-XXXX'."""
+    c = (code or "").strip().upper().replace(" ", "")
+    if c.startswith("RIDE-"):
+        c = c[5:]
+    elif c.startswith("RIDE"):
+        c = c[4:]
+    return "RIDE-" + c
+
+
+def _current_bus_seq(conn, bus):
+    st = conn.execute("SELECT route_id, current_seq FROM bus_state WHERE bus_no=?", (bus,)).fetchone()
+    if not st or st["route_id"] is None:
+        return None, None
+    return st["route_id"], (st["current_seq"] or 0)
+
+
+def _stop_name(conn, route_id, seq):
+    r = conn.execute("SELECT name FROM stops WHERE route_id=? AND seq=?", (route_id, seq)).fetchone()
+    return r["name"] if r else None
+
+
+def process_tap(uid, bus=BUS):
+    """Tap-on/tap-off state machine.
+       1st tap = board (record boarding stop, no charge).
+       2nd tap = exit (fare = board->current stop; deduct; shortfall -> ride code).
+       Master card = cash settlement (only when a settlement is armed). Returns a dict for the LCD."""
+    uid = uid.strip().upper()
+
+    # --- quick pre-check for master card (handled outside the main lock to avoid deadlock) ---
+    pre = db()
+    urow = pre.execute("SELECT name, balance, status, card_type FROM users WHERE uid=?", (uid,)).fetchone()
+    pre.close()
+    if urow and (urow["card_type"] or "passenger") == "master":
+        name, balance = urow["name"], urow["balance"]
+        if urow["status"] == "blocked":
+            return {"uid": uid, "name": name, "status": "BLOCKED", "balance": balance, "fare": 0}
+        if settle_mode["active"] and settle_mode["ride_code"]:
+            res = _settle_ride_by_master(settle_mode["ride_code"], uid)
+            settle_mode["active"] = False
+            settle_mode["master_uid"] = uid
+            settle_mode["result"] = res
+            if res.get("ok"):
+                return {"uid": uid, "name": name, "status": "SETTLED",
+                        "balance": balance, "fare": res.get("shortfall", 0),
+                        "ride_code": settle_mode["ride_code"]}
+            return {"uid": uid, "name": name, "status": "CASH", "balance": balance, "fare": 0}
+        # not armed -> no-op, no junk transaction
+        return {"uid": uid, "name": name, "status": "MASTER_IDLE", "balance": balance, "fare": 0}
+
+    with db_lock:
+        conn = db(); cur = conn.cursor()
+        user = cur.execute("SELECT name, balance, status, card_type FROM users WHERE uid=?",
+                           (uid,)).fetchone()
+
+        # unknown / blocked handled first
+        if user is None:
+            conn.close()
+            return {"uid": uid, "name": "-", "status": "UNKNOWN", "balance": 0, "fare": 0}
+        name, balance, ustatus = user["name"], user["balance"], user["status"]
+        ctype = user["card_type"] if "card_type" in user.keys() else "passenger"
+
+        if ustatus == "blocked":
+            cur.execute("""INSERT INTO transactions (uid,trip_id,amount,balance_after,status,timestamp,bus_no)
+                           VALUES (?,?,?,?,?,?,?)""", (uid, None, 0, balance, "BLOCKED", now_iso(), bus))
+            conn.commit(); conn.close()
+            return {"uid": uid, "name": name, "status": "BLOCKED", "balance": balance, "fare": 0}
+
+        route_id, cur_seq = _current_bus_seq(conn, bus)
+        open_ride = cur.execute("SELECT * FROM active_rides WHERE uid=?", (uid,)).fetchone()
+
+        # ---------- EXIT (second tap) ----------
+        if open_ride:
+            if route_id is None:
+                route_id = open_ride["route_id"]; cur_seq = open_ride["board_seq"]
+            exit_seq = cur_seq if cur_seq is not None else open_ride["board_seq"]
+            exit_stop = _stop_name(conn, route_id, exit_seq) or "-"
+            fare_info = compute_fare(open_ride["route_id"], open_ride["board_seq"], exit_seq, conn)
+            fare = int(round(fare_info["total"]))
+
+            paid = min(balance, fare)
+            shortfall = fare - paid
+            new_bal = balance - paid
+            cur.execute("UPDATE users SET balance=? WHERE uid=?", (new_bal, uid))
+
+            code = _ride_code() if shortfall > 0 else None
+            settled = 0 if shortfall > 0 else 1
+            cur.execute("""INSERT INTO rides
+                (uid,bus_no,route_id,board_stop,exit_stop,boarded_at,exited_at,
+                 fare,paid_balance,shortfall,ride_code,settled)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (uid, bus, open_ride["route_id"], open_ride["board_stop"], exit_stop,
+                 open_ride["boarded_at"], now_iso(), fare, paid, shortfall, code, settled))
+            cur.execute("""INSERT INTO transactions (uid,trip_id,amount,balance_after,status,timestamp,bus_no)
+                           VALUES (?,?,?,?,?,?,?)""",
+                        (uid, None, paid, new_bal, "OK" if shortfall == 0 else "PARTIAL", now_iso(), bus))
+            cur.execute("DELETE FROM active_rides WHERE uid=?", (uid,))
+            conn.commit(); conn.close()
+
+            if shortfall > 0:
+                return {"uid": uid, "name": name, "status": "SHORTFALL",
+                        "balance": new_bal, "fare": fare, "paid": paid,
+                        "shortfall": shortfall, "ride_code": code,
+                        "board_stop": open_ride["board_stop"], "exit_stop": exit_stop}
+            return {"uid": uid, "name": name, "status": "EXIT", "balance": new_bal,
+                    "fare": fare, "paid": paid, "shortfall": 0,
+                    "board_stop": open_ride["board_stop"], "exit_stop": exit_stop}
+
+        # ---------- BOARD (first tap) ----------
+        if balance <= 0:
+            cur.execute("""INSERT INTO transactions (uid,trip_id,amount,balance_after,status,timestamp,bus_no)
+                           VALUES (?,?,?,?,?,?,?)""", (uid, None, 0, balance, "LOW", now_iso(), bus))
+            conn.commit(); conn.close()
+            return {"uid": uid, "name": name, "status": "DENIED", "balance": balance, "fare": 0}
+
+        if route_id is None:
+            # no route assigned to the bus -> can't track stops; deny board with a clear signal
+            conn.close()
+            return {"uid": uid, "name": name, "status": "NOROUTE", "balance": balance, "fare": 0}
+
+        board_stop = _stop_name(conn, route_id, cur_seq) or "-"
+        cur.execute("""INSERT INTO active_rides (uid,bus_no,route_id,board_seq,board_stop,boarded_at)
+                       VALUES (?,?,?,?,?,?)""", (uid, bus, route_id, cur_seq, board_stop, now_iso()))
+        conn.commit(); conn.close()
+        return {"uid": uid, "name": name, "status": "BOARD", "balance": balance,
+                "fare": 0, "board_stop": board_stop}
+
+
+def get_fare(conn=None):
+    own = conn is None
+    if own:
+        conn = db()
+    row = conn.execute("SELECT amount FROM fares WHERE route='default'").fetchone()
+    if own:
+        conn.close()
+    return row["amount"] if row else 25
+
+
+def now_iso():
+    return datetime.now().isoformat(timespec="seconds")
 
 
 # ==================== Start ====================

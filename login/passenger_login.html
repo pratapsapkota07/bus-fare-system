@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Passenger Login</title>
+<link rel="stylesheet" href="/login/style.css">
+</head>
+<body>
+
+<div class="login-container">
+
+    <div class="login-box">
+        <h2>Passenger Login</h2>
+
+        <input id="login_id" type="text" placeholder="Phone number or email" required>
+        <input id="password" type="password" placeholder="Password" required>
+        <a href="/reset-password" class="forgot">Forgot Password?</a>
+        <button type="button" onclick="passengerLogin()">Login</button>
+
+        <button onclick="window.location.href='/'">
+            Back to Home
+        </button>
+        <button onclick="window.location.href='/signup/passenger'">
+            New user? Sign Up
+        </button>
+    </div>
+
+</div>
+
+<script>
+async function passengerLogin() {
+  const login_id = document.getElementById("login_id").value.trim();
+  const password = document.getElementById("password").value;
+  if (!login_id || !password) { alert("Enter your phone number or email and password"); return; }
+  try {
+    const res = await fetch("/api/login/passenger", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({login_id, password})
+    });
+    const data = await res.json();
+    if (data.ok) {
+      location.href = "/passenger?uid=" + data.uid;
+    } else {
+      alert(data.msg || "Invalid phone/email or password");
+    }
+  } catch (e) {
+    alert("Server error - is app.py running?");
+  }
+}
+</script>
+</body>
+</html>

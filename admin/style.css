@@ -63,3 +63,70 @@ select:focus{border-color:var(--accent);}
   background:radial-gradient(circle,rgba(79,125,243,.10),transparent 70%);pointer-events:none;}
 .cs-label{font-size:12px;color:var(--text-dim);font-weight:600;text-transform:uppercase;letter-spacing:.05em;}
 .cs-name{font-size:clamp(26px,4vw,36px);font-weight:800;letter-spacing:-.02em;color:var(--accent);line-height:1.1;}
+
+.onboard-box{flex:none;width:120px;background:linear-gradient(160deg,var(--surface),var(--accent-dim));
+  border:1px solid rgba(79,125,243,.20);border-radius:16px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:2px;padding:14px;}
+.onboard-num{font-size:40px;font-weight:800;color:var(--accent);line-height:1;}
+.onboard-lbl{font-size:11px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.05em;font-weight:600;}
+
+.stop-line{display:flex;align-items:flex-start;flex-wrap:nowrap;gap:0;margin-bottom:22px;overflow-x:auto;padding:6px 2px 8px;-webkit-overflow-scrolling:touch;}
+.stop-line::-webkit-scrollbar{height:5px;}
+.stop-line::-webkit-scrollbar-thumb{background:var(--surface-alt);border-radius:3px;}
+.stop-dot{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:72px;}
+.stop-dot .dot{width:15px;height:15px;border-radius:50%;background:var(--surface-alt);border:2px solid var(--line);transition:all .3s;}
+.stop-dot .sname{font-size:11px;color:var(--text-dim);text-align:center;max-width:78px;line-height:1.25;}
+.stop-dot.passed .dot{background:var(--accent-dim);border-color:var(--accent-dim);}
+.stop-dot.passed .sname{color:var(--text-dim);}
+.stop-dot.current .dot{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 5px var(--accent-dim);animation:pulse 1.6s ease-in-out infinite;}
+.stop-dot.current .sname{color:var(--accent);font-weight:700;}
+.stop-conn{flex:1;height:3px;background:var(--line);min-width:22px;border-radius:2px;margin-top:6px;}
+
+.stop-controls{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;justify-content:space-between;}
+.jump-wrap{flex:1;min-width:150px;}
+.stop-btns{display:flex;gap:10px;flex-wrap:wrap;}
+
+.btn{background:var(--accent);color:#fff;border:none;padding:11px 20px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap;transition:opacity .15s,transform .15s;}
+.btn:hover{opacity:.92;}.btn:active{transform:scale(.97);}
+.btn:disabled{opacity:.45;cursor:not-allowed;}
+.btn-next{min-width:128px;}
+.btn-ghost{background:transparent;color:var(--text);border:1px solid var(--line);padding:11px 18px;border-radius:10px;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap;}
+.btn-ghost:hover{border-color:rgba(40,60,90,.25);background:var(--bg);}
+.btn-sm{padding:7px 13px;font-size:12px;border-radius:8px;}
+.btn-danger-outline{background:transparent;color:var(--danger);border:1px solid var(--danger-dim);padding:11px 18px;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap;}
+.btn-danger-outline:hover{background:var(--danger-dim);}
+
+/* ---------- cash settlement ---------- */
+.settle-body{padding:18px;}
+.settle-intro{font-size:12.5px;color:var(--text-dim);margin:0 0 14px;line-height:1.5;}
+.settle-entry{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;}
+.code-field{flex:1;min-width:150px;}
+.code-input-wrap{display:flex;align-items:stretch;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg);}
+.code-input-wrap:focus-within{border-color:var(--accent);}
+.code-prefix{display:flex;align-items:center;padding:0 10px;background:var(--surface-alt);color:var(--text-dim);font-weight:700;font-size:14px;letter-spacing:.03em;}
+#ride-code-input{border:none;border-radius:0;background:transparent;letter-spacing:.18em;font-weight:700;width:100%;color:var(--text);padding:11px 12px;font-size:15px;font-family:inherit;outline:none;}
+#master-uid-input{width:100%;background:var(--surface);border:1px solid var(--line);color:var(--text);padding:10px 12px;border-radius:10px;font-size:14px;font-family:inherit;outline:none;}
+#master-uid-input:focus{border-color:var(--accent);}
+
+.ride-detail{margin-top:16px;border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--bg);}
+.ride-detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:14px;}
+.ride-detail-grid>div{display:flex;flex-direction:column;gap:3px;}
+.rd-lbl{font-size:11px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.04em;}
+.rd-val{font-size:16px;font-weight:600;}
+.rd-owed{color:var(--danger);}
+.settle-hint{font-size:13px;color:var(--text-dim);margin:0 0 10px;}
+.settle-master-row{display:flex;gap:10px;flex-wrap:wrap;}
+.settle-master-row input{flex:1;min-width:150px;}
+.settle-done{color:var(--accent);font-weight:600;font-size:15px;margin:10px 0 0;}
+.settle-history{border-top:1px solid var(--line);}
+.settle-history-head{padding:12px 18px 4px;font-size:12px;font-weight:600;color:var(--text-dim);
+  text-transform:uppercase;letter-spacing:.04em;display:flex;align-items:center;gap:8px;}
+.settle-history-head>span:first-child{margin-right:auto;}
+
+/* history tools (filter + download) shared by taps + settlements */
+.hist-tools{margin-left:auto;display:flex;gap:7px;align-items:center;}
+.icon-btn{background:transparent;border:1px solid var(--line);color:var(--text-dim);
+  padding:6px 10px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;line-height:1;}
+.icon-btn:hover{border-color:var(--accent);color:var(--accent);}
+.icon-btn.dl{background:var(--accent-dim);color:var(--accent);border-color:transparent;}
+.icon-btn.dl:hover{background:var(--accent);color:#fff;}

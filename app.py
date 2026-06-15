@@ -1,14 +1,24 @@
 """
-RFID Bus Fare System - Flask backend.
+RFID Bus Fare System - Flask backend (ESP32 edition)
+
+Changes from the serial version:
+  * NO pyserial / COM port. The ESP32 talks to this server over WiFi via
+    HTTP POST /ingest/tap  (JSON: {"uid": "...", "bus": "NP-2847"}).
+  * Recharge is AUTO-CREDIT (mock payment gateway, no admin approval):
+    initiate -> verify. ~15% mock decline. Balance credits instantly on success.
+  * Adds passenger dashboard routes the front-end needs:
+    /api/passenger/<uid>, /deactivate, /profile, /report.csv
+  * Keeps users/drivers/trips/transactions/fares schema, master cards,
+    operator/admin login, tap-to-enroll (now over HTTP).
 
 Run:
-  1. python init_db.py     (once, creates fare_system.db)
+  1. python migrate_db.py         (once, adds recharges/buses/columns)
   2. python app.py
-  3. open http://localhost:5000
+  3. open http://<this-machine-ip>:5000   (ESP32 posts taps to the same IP)
 """
-import sqlite3, threading, os, random, string
+import sqlite3, threading, os, random, string, io, csv
 from datetime import datetime
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory, Response
 
 DB  = "fare_system.db"
 BUS = "NP-2847"                      # default bus code for taps without one
@@ -16,6 +26,13 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 app = Flask(__name__)
 db_lock = threading.Lock()
+
+# enrollment state (ESP32 posts a UID while in enroll mode)
+enroll_mode = {"active": False, "uid": None}
+# settlement mode: armed when operator looks up a ride code; next master tap settles it
+settle_mode = {"active": False, "ride_code": None, "master_uid": None, "result": None}
+
+MOCK_FAIL_RATE = 0.15               # ~15% of recharge verifications decline
 
 
 # ==================== DB helpers ====================
@@ -327,6 +344,49 @@ def get_fare(conn=None):
 
 def now_iso():
     return datetime.now().isoformat(timespec="seconds")
+
+
+# ==================== ESP32 endpoints (replaces serial) ====================
+
+@app.route("/ingest/tap", methods=["POST"])
+def ingest_tap():
+    """ESP32 posts every card tap here over WiFi.
+    Body: {"uid": "D097DF5F", "bus": "NP-2847"}  (bus optional)
+    If enroll mode is active, the UID is captured instead of charged."""
+    d = request.get_json(silent=True) or {}
+    uid = (d.get("uid") or "").strip().upper()
+    bus = (d.get("bus") or BUS).strip()
+    if not uid:
+        return jsonify({"error": "missing uid"}), 400
+
+    if enroll_mode["active"]:
+        enroll_mode["uid"] = uid
+        enroll_mode["active"] = False
+        print(f"Enroll captured: {uid}")
+        return jsonify({"enroll": True, "uid": uid})
+
+    return jsonify(process_tap(uid, bus))
+
+
+@app.route("/api/enroll/start", methods=["POST"])
+def enroll_start():
+    enroll_mode["active"] = True
+    enroll_mode["uid"] = None
+    return jsonify({"ok": True})
+
+
+@app.route("/api/enroll/poll")
+def enroll_poll():
+    if enroll_mode["uid"]:
+        return jsonify({"captured": True, "uid": enroll_mode["uid"]})
+    return jsonify({"captured": False})
+
+
+@app.route("/api/enroll/cancel", methods=["POST"])
+def enroll_cancel():
+    enroll_mode["active"] = False
+    enroll_mode["uid"] = None
+    return jsonify({"ok": True})
 
 
 # ==================== Start ====================

@@ -389,6 +389,126 @@ def enroll_cancel():
     return jsonify({"ok": True})
 
 
+# ==================== Auth ====================
+
+@app.route("/api/login/passenger", methods=["POST"])
+def login_passenger_api():
+    d = request.json or {}
+    ident = (d.get("login_id") or d.get("phone") or "").strip()
+    pw = d.get("password", "")
+    if not ident:
+        return jsonify({"ok": False, "msg": "Enter your phone number or email"}), 400
+    conn = db()
+    # match by phone or email (case-insensitive email)
+    u = conn.execute("""SELECT uid,name FROM users
+                        WHERE (phone=? OR email=?) AND pin=?
+                          AND card_type='passenger'""",
+                     (ident, ident.lower(), pw)).fetchone()
+    conn.close()
+    if u:
+        return jsonify({"ok": True, "uid": u["uid"], "name": u["name"]})
+    return jsonify({"ok": False, "msg": "Invalid phone/email or password"}), 401
+
+
+@app.route("/api/login/admin", methods=["POST"])
+def login_admin_api():
+    d = request.json or {}
+    if d.get("username") == "admin" and d.get("password") == "admin123":
+        return jsonify({"ok": True})
+    return jsonify({"ok": False}), 401
+
+
+@app.route("/api/login/operator", methods=["POST"])
+def login_operator_api():
+    d = request.json or {}
+    login_id = d.get("login_id", "").strip().upper()
+    pin = d.get("password", "").strip()
+    try:
+        did = int(login_id.replace("DRV-", ""))
+    except ValueError:
+        return jsonify({"ok": False, "msg": "Invalid ID format"}), 400
+    conn = db()
+    drv = conn.execute("SELECT id,name FROM drivers WHERE id=? AND pin=?",
+                       (did, pin)).fetchone()
+    conn.close()
+    if drv:
+        return jsonify({"ok": True, "driver_id": drv["id"], "name": drv["name"]})
+    return jsonify({"ok": False, "msg": "Invalid ID or password"}), 401
+
+
+@app.route("/api/signup/passenger", methods=["POST"])
+def signup_passenger_api():
+    d = request.json or {}
+    uid = d.get("uid", "").strip().upper()
+    name = d.get("name", "").strip()
+    pin = d.get("password", "").strip()
+    phone = (d.get("phone") or "").strip()
+    email = (d.get("email") or "").strip().lower()
+    if not uid or not name or not pin or not phone:
+        return jsonify({"ok": False, "msg": "Name, phone, card and password are required"}), 400
+    conn = db()
+    # card already registered?
+    existing = conn.execute("SELECT uid,name FROM users WHERE uid=?", (uid,)).fetchone()
+    if existing and existing["name"] not in ("-", "", None):
+        conn.close()
+        return jsonify({"ok": False, "msg": "Card already registered"}), 409
+    # phone must be unique
+    if conn.execute("SELECT 1 FROM users WHERE phone=? AND uid<>?", (phone, uid)).fetchone():
+        conn.close()
+        return jsonify({"ok": False, "msg": "Phone number already in use"}), 409
+    # email unique if provided
+    if email and conn.execute("SELECT 1 FROM users WHERE email=? AND uid<>?", (email, uid)).fetchone():
+        conn.close()
+        return jsonify({"ok": False, "msg": "Email already in use"}), 409
+    conn.execute("""INSERT OR REPLACE INTO users (uid,name,pin,phone,email,balance,status,card_type)
+                    VALUES (?,?,?,?,?,
+                            COALESCE((SELECT balance FROM users WHERE uid=?),0),
+                            'active','passenger')""",
+                 (uid, name, pin, phone, email or None, uid))
+    conn.commit(); conn.close()
+    return jsonify({"ok": True, "uid": uid})
+
+
+@app.route("/api/signup/operator", methods=["POST"])
+def signup_operator_api():
+    d = request.json or {}
+    name = d.get("name", "").strip()
+    pin = d.get("password", "").strip()
+    master_uid = d.get("master_uid", "").strip().upper()
+    if not name or not pin:
+        return jsonify({"ok": False, "msg": "Name and password required"}), 400
+    conn = db(); cur = conn.cursor()
+    cur.execute("INSERT INTO drivers (name, pin) VALUES (?,?)", (name, pin))
+    driver_id = cur.lastrowid
+    if master_uid:
+        cur.execute("""INSERT OR REPLACE INTO users (uid,name,pin,balance,status,card_type,driver_id)
+                       VALUES (?,?,?,0,'active','master',?)""",
+                    (master_uid, f"Master-{name}", "0000", driver_id))
+    conn.commit(); conn.close()
+    return jsonify({"ok": True, "driver_id": driver_id,
+                    "login_id": f"DRV-{driver_id:03d}",
+                    "master_registered": bool(master_uid)})
+
+
+@app.route("/api/reset-password", methods=["POST"])
+def api_reset_password():
+    d = request.json or {}
+    uid = d.get("uid", "").strip().upper()
+    name = d.get("name", "").strip()
+    new_pin = d.get("new_password", "").strip()
+    if not uid or not name or not new_pin:
+        return jsonify({"ok": False, "msg": "All fields required"}), 400
+    conn = db()
+    user = conn.execute("SELECT uid FROM users WHERE uid=? AND name=?",
+                        (uid, name)).fetchone()
+    if not user:
+        conn.close()
+        return jsonify({"ok": False, "msg": "Card and name do not match"}), 401
+    conn.execute("UPDATE users SET pin=? WHERE uid=?", (new_pin, uid))
+    conn.commit(); conn.close()
+    return jsonify({"ok": True})
+
+
 # ==================== Start ====================
 
 if __name__ == "__main__":

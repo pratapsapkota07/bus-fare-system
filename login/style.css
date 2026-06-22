@@ -132,3 +132,136 @@ nav ul li a.active {
     background: #eef5ff;
     border: 2px solid #d9e9ff;
 }
+
+/* medium screens (tablet) -> 2 cards */
+@media (max-width: 992px) {
+    .cards {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+/* small screens (mobile) -> 1 card */
+@media (max-width: 600px) {
+    .cards {
+        grid-template-columns: 1fr;
+    }
+}
+
+.card:hover {
+    transform: translateY(-10px);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, .2);
+}
+
+.about {
+    padding: 80px 8%;
+    text-align: center;
+    background: white;
+}
+
+.about h2 {
+    margin-bottom: 30px;
+    font-size: 40px;
+    margin-top: 0px;
+}
+
+.about p {
+    font-size: clamp(0.95rem, 1.5vw, 1.2rem);
+    line-height: 1.8;
+    margin: 0 auto;
+}
+
+footer {
+    padding: 50px 20px;
+    background: #21596c;
+    color: white;
+    text-align: center;
+}
+
+.buttons {
+    margin-top: 25px;
+    display: flex;
+    gap: 15px;
+}
+
+.buttons button {
+    padding: clamp(10px, 1.5vw, 14px) clamp(18px, 3vw, 35px);
+    font-size: clamp(0.9rem, 1.2vw, 1.1rem);
+    border: none;
+    border-radius: 30px;
+    cursor: pointer;
+    transition: 0.3s;
+    font-weight: 600;
+}
+
+.buttons button:first-child {
+    background: #00d2ff;
+    color: white;
+}
+
+.buttons .admin {
+    background: #ff5f6d;
+    color: white;
+}
+
+.buttons button:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+}
+
+/* CENTER LOGIN */
+.login-container {
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background:
+        linear-gradient(
+            rgba(87, 84, 84, 0.91),
+            #868181fe
+        ),
+        url("bus1.png");
+}
+
+/* BOX STYLE */
+.login-box {
+    width: clamp(260px, 30vw, 380px);
+    padding: clamp(20px, 3vw, 35px);
+    background: rgba(228, 222, 222, 0.4);
+    border-radius: 15px;
+    text-align: center;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+}
+
+/* INPUTS */
+.login-box input {
+    width: 90%;
+    margin: 10px 0;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+}
+
+/* FORGOT PASSWORD */
+.forgot {
+    display: block;
+    width: 90%;
+    text-align: right;
+    margin: 5px auto 15px;
+    font-size: 0.85rem;
+    color: #1c2430;
+    text-decoration: none;
+}
+
+.forgot:hover {
+    text-decoration: underline;
+}
+
+/* BUTTONS STACKED VERTICALLY */
+.login-box button {
+    width: 90%;
+    margin: 8px 0;
+    padding: 10px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+}

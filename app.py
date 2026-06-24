@@ -509,6 +509,108 @@ def api_reset_password():
     return jsonify({"ok": True})
 
 
+# ==================== Passenger dashboard ====================
+
+def _tx_status_public(s):
+    """Translate fare-side status codes to the dashboard's success/rejected."""
+    if s in ("OK", "CASH", "PARTIAL"):
+        return "success"
+    return "rejected"      # LOW / UNKNOWN / BLOCKED / DENIED
+
+
+@app.route("/api/passenger/<uid>")
+def api_passenger(uid):
+    """Single consolidated payload the passenger dashboard consumes:
+    { passenger:{...}, transactions:[...], recharges:[...] }"""
+    uid = uid.upper()
+    conn = db()
+    u = conn.execute("SELECT uid,name,balance,status FROM users WHERE uid=?", (uid,)).fetchone()
+    if not u:
+        conn.close()
+        return jsonify({"error": "card not found"}), 404
+
+    txns = conn.execute("""SELECT id, amount AS fare_amt, balance_after, status,
+                                  timestamp, bus_no AS bus_code
+                           FROM transactions WHERE uid=?
+                           ORDER BY id DESC LIMIT 100""", (uid,)).fetchall()
+    rechs = conn.execute("""SELECT txn_ref, amount, status, initiated_at, verified_at
+                            FROM recharges WHERE uid=?
+                            ORDER BY id DESC LIMIT 100""", (uid,)).fetchall()
+    rides = conn.execute("""SELECT board_stop, exit_stop, boarded_at, exited_at, fare,
+                                   paid_balance, shortfall, ride_code, settled
+                            FROM rides WHERE uid=? ORDER BY id DESC LIMIT 100""", (uid,)).fetchall()
+
+    tx_out = []
+    for t in txns:
+        row = dict(t)
+        # attach the real journey stops from the matching ride (was showing the bus code)
+        ride = conn.execute("""SELECT board_stop, exit_stop FROM rides
+                               WHERE uid=? AND exited_at<=?
+                               ORDER BY id DESC LIMIT 1""",
+                            (uid, row["timestamp"])).fetchone()
+        row["board_stop"] = (ride["board_stop"] if ride and ride["board_stop"] else None) \
+                            or (row.get("bus_code") or "—")
+        row["dest_stop"] = (ride["exit_stop"] if ride and ride["exit_stop"] else None) or "—"
+        row["status"] = _tx_status_public(row["status"])
+        tx_out.append(row)
+    conn.close()
+
+    return jsonify(
+        passenger=dict(u),
+        transactions=tx_out,
+        recharges=[dict(r) for r in rechs],
+        rides=[dict(r) for r in rides],
+    )
+
+
+@app.route("/api/passenger/<uid>/deactivate", methods=["POST"])
+def api_passenger_deactivate(uid):
+    uid = uid.upper()
+    conn = db()
+    if not conn.execute("SELECT 1 FROM users WHERE uid=?", (uid,)).fetchone():
+        conn.close()
+        return jsonify({"error": "card not found"}), 404
+    conn.execute("UPDATE users SET status='blocked' WHERE uid=?", (uid,))
+    conn.commit(); conn.close()
+    return jsonify({"ok": True, "status": "blocked"})
+
+
+@app.route("/api/passenger/<uid>/profile", methods=["POST"])
+def api_passenger_profile(uid):
+    uid = uid.upper()
+    d = request.json or {}
+    name = (d.get("name") or "").strip()
+    new_pin = (d.get("new_pin") or "").strip()
+    if not name:
+        return jsonify({"ok": False, "error": "Name required"}), 400
+    conn = db()
+    if not conn.execute("SELECT 1 FROM users WHERE uid=?", (uid,)).fetchone():
+        conn.close()
+        return jsonify({"ok": False, "error": "Card not found"}), 404
+    if new_pin:
+        conn.execute("UPDATE users SET name=?, pin=? WHERE uid=?", (name, new_pin, uid))
+    else:
+        conn.execute("UPDATE users SET name=? WHERE uid=?", (name, uid))
+    conn.commit(); conn.close()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/passenger/<uid>/report.csv")
+def api_passenger_report(uid):
+    uid = uid.upper()
+    conn = db()
+    rows = conn.execute("""SELECT timestamp, amount, balance_after, status, bus_no
+                           FROM transactions WHERE uid=?
+                           ORDER BY id DESC""", (uid,)).fetchall()
+    conn.close()
+    out = io.StringIO(); w = csv.writer(out)
+    w.writerow(["Timestamp", "Amount", "Balance After", "Status", "Bus"])
+    for r in rows:
+        w.writerow([r["timestamp"], r["amount"], r["balance_after"], r["status"], r["bus_no"] or "-"])
+    return Response(out.getvalue(), mimetype="text/csv",
+                    headers={"Content-Disposition": f"attachment; filename=history_{uid}.csv"})
+
+
 # ==================== Start ====================
 
 if __name__ == "__main__":

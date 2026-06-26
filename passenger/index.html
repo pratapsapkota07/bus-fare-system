@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Passenger Dashboard</title>
+<link rel="stylesheet" href="/passenger/style.css">
+</head>
+<body>
+  <div class="page">
+    <div class="shell">
+
+      <div class="top-row">
+        <div>
+          <h1 id="p-name" class="h1"></h1>
+          <p id="p-sub" class="sub"></p>
+        </div>
+        <div class="top-actions">
+          <span id="p-badge" class="badge"></span>
+          <button class="btn-ghost btn-sm" id="edit-profile-btn">Edit Profile</button>
+          <button class="btn-ghost btn-sm" id="logout-btn">Logout</button>
+        </div>
+      </div>
+
+      <div class="card-grid">
+        <div class="rfid">
+          <div>
+            <p class="bal-label">Card balance</p>
+            <p id="bal-val" class="bal-val"></p>
+            <p id="card-uid" class="uid"></p>
+          </div>
+          <div class="rfid-right">
+            <span id="card-status" class="pill"></span>
+            <div class="rfid-actions">
+              <button class="btn" id="recharge-btn">Recharge card</button>
+              <button class="btn-danger btn-sm" id="deactivate-btn">Deactivate card</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="stat-card"><span class="stat-ico">◎</span><div><p class="stat-lbl">Total trips</p><p id="stat-trips" class="stat-val"></p></div></div>
+        <div class="stat-card"><span class="stat-ico">₨</span><div><p class="stat-lbl">Total spent</p><p id="stat-spent" class="stat-val"></p></div></div>
+        <div class="stat-card"><span class="stat-ico">✕</span><div><p class="stat-lbl">Rejected taps</p><p id="stat-rejected" class="stat-val"></p></div></div>
+      </div>
+
+      <!-- Live section: all-routes list (off board) OR route tracker (on board) -->
+      <div class="panel" id="live-panel">
+        <div class="panel-head">
+          <span class="panel-title" id="live-title">Live Bus Locations</span>
+          <span class="muted-note" id="live-updated"></span>
+        </div>
+        <div id="live-body" style="padding:16px clamp(16px,2.5vw,22px)">
+          <p class="dim" style="text-align:center;padding:10px 0">Loading…</p>
+        </div>
+      </div>
+
+      <!-- Cash due (shortfall ride codes) -->
+      <div class="panel" id="cashdue-panel" style="display:none">
+        <div class="panel-head">
+          <span class="panel-title">Cash Due — Show Code to Operator</span>
+        </div>
+        <div id="cashdue-body" style="padding:16px clamp(16px,2.5vw,22px)"></div>
+      </div>
+
+      <div class="workspace">
+
+      <!-- Travel history -->
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Travel history</span>
+          <div class="panel-actions">
+            <input type="date" class="date-filter" id="tx-date" aria-label="Filter travel by date" />
+            <div class="filter-group" id="filter-group">
+              <button class="filter-btn active" data-filter="all">All</button>
+              <button class="filter-btn" data-filter="success">Success</button>
+              <button class="filter-btn" data-filter="rejected">Rejected</button>
+            </div>
+            <button class="icon-btn dl" id="report-btn" title="Download travel statement (PDF)">↓ PDF</button>
+          </div>
+        </div>
+        <div id="tx-list"></div>
+        <div class="pager" id="tx-pager">
+          <button class="btn-ghost btn-sm" id="tx-prev">Prev</button>
+          <span class="pager-info" id="tx-pageinfo"></span>
+          <button class="btn-ghost btn-sm" id="tx-next">Next</button>
+        </div>
+      </div>
+
+      <!-- Recharge history -->
+      <div class="panel" id="recharge-history-panel">
+        <div class="panel-head">
+          <span class="panel-title">Recharge history</span>
+          <div class="panel-actions">
+            <input type="date" class="date-filter" id="recharge-date" aria-label="Filter recharges by date" />
+            <div class="filter-group" id="recharge-filter-group">
+              <button class="filter-btn active" data-rfilter="all">All</button>
+              <button class="filter-btn" data-rfilter="success">Success</button>
+              <button class="filter-btn" data-rfilter="failed">Failed</button>
+            </div>
+            <button class="icon-btn dl" id="recharge-report-btn" title="Download recharge statement (PDF)">↓ PDF</button>
+          </div>
+        </div>
+        <div id="recharge-list"></div>
+        <div class="pager" id="recharge-pager">
+          <button class="btn-ghost btn-sm" id="recharge-prev">Prev</button>
+          <span class="pager-info" id="recharge-pageinfo"></span>
+          <button class="btn-ghost btn-sm" id="recharge-next">Next</button>
+        </div>
+      </div>
+
+      </div>
+
+      <p class="footer-note">Data sourced from Users, Transactions &amp; Recharges tables on the server.</p>
+    </div>
+  </div>
+
+  <!-- Deactivate card confirm modal -->
+  <div class="overlay" id="deactivate-overlay">
+    <div class="modal" id="deactivate-modal">
+      <h2 class="modal-title">Deactivate this card?</h2>
+      <p class="modal-sub">Your card will stop working at all bus readers immediately.</p>
+      <div class="danger-box">
+        This can't be undone from here. If you find your card again, you'll need to contact an operator to reactivate it.
+      </div>
+      <div class="modal-info" id="deactivate-info"></div>
+      <div class="modal-actions">
+        <button class="btn-ghost" id="deactivate-cancel-btn">Keep card active</button>
+        <button class="btn-danger" id="deactivate-confirm-btn">Deactivate</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recharge card modal -->
+  <div class="overlay" id="recharge-overlay">
+    <div class="modal" id="recharge-modal">
+      <h2 class="modal-title">Recharge card</h2>
+      <p class="modal-sub">Enter an amount, then confirm on the secure payment page.</p>
+      <div class="modal-info" id="recharge-info"></div>
+      <form id="recharge-form">
+        <label class="field-label" for="recharge-amount">Amount (Rs)</label>
+        <input
+          class="field-input"
+          type="number"
+          id="recharge-amount"
+          name="amount"
+          placeholder="e.g. 500"
+          min="1"
+          step="1"
+          inputmode="numeric"
+          autocomplete="off"
+          required
+        />
+        <p class="field-error" id="recharge-error"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn-ghost" id="recharge-cancel-btn">Cancel</button>
+          <button type="submit" class="btn" id="recharge-submit-btn">Continue to payment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit Profile modal -->
+  <div class="overlay" id="profile-overlay">
+    <div class="modal" id="profile-modal">
+      <h2 class="modal-title">Edit Profile</h2>
+      <p class="modal-sub">Update your name or password.</p>
+      <div class="modal-info" id="profile-info"></div>
+      <form id="profile-form">
+        <label class="field-label" for="profile-name">Full Name</label>
+        <input class="field-input" type="text" id="profile-name" autocomplete="off" required />
+
+        <label class="field-label" for="profile-pin">New Password (leave blank to keep current)</label>
+        <input class="field-input" type="password" id="profile-pin" placeholder="&bull;&bull;&bull;&bull;" autocomplete="off" />
+
+        <p class="field-error" id="profile-error"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn-ghost" id="profile-cancel-btn">Cancel</button>
+          <button type="submit" class="btn" id="profile-save-btn">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+<script src="/passenger/scripts.js"></script>
+</body>
+</html>

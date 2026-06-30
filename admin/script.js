@@ -119,3 +119,112 @@ async function loadStats(){
     $("stat-cash-rev").textContent = rs(s.cash_revenue);
   }catch(e){}
 }
+
+// ---------- recent taps (with date filter + pagination) ----------
+let allTaps = [];
+let tapsPage = 1;
+const TAPS_PER_PAGE = 6;
+
+async function loadTaps(){
+  try{
+    allTaps = await (await fetch("/api/recent-taps")).json();
+    renderTaps();
+  }catch(e){}
+}
+
+function renderTaps(){
+  const box = $("tx-list");
+  const dateVal = $("taps-date") ? $("taps-date").value : "";
+  // filter by date if set (timestamp starts with YYYY-MM-DD)
+  let list = allTaps;
+  if(dateVal){
+    list = allTaps.filter(t => (t.timestamp||"").slice(0,10) === dateVal);
+  }
+  if(!list.length){
+    box.innerHTML = '<p class="empty">'+(dateVal?"No taps on this date.":"No taps yet on this bus.")+'</p>';
+    $("taps-pager").innerHTML = "";
+    return;
+  }
+  const pages = Math.ceil(list.length / TAPS_PER_PAGE);
+  if(tapsPage > pages) tapsPage = pages;
+  const start = (tapsPage-1)*TAPS_PER_PAGE;
+  const slice = list.slice(start, start+TAPS_PER_PAGE);
+
+  box.innerHTML = slice.map(t=>{
+    const ok = t.status === "OK" || t.status === "CASH" || t.status === "PARTIAL";
+    const label = t.status === "OK" ? "Fare" : t.status === "CASH" ? "Cash" :
+                  t.status === "PARTIAL" ? "Part" :
+                  t.status === "LOW" ? "Low bal" : t.status === "BLOCKED" ? "Blocked" : "Unknown";
+    const route = (t.board_stop && t.exit_stop) ? `${t.board_stop} → ${t.exit_stop}` : "";
+    return `<div class="tx-row">
+      <div class="tx-left"><span class="tx-name">${t.name||"-"}</span>
+        <span class="tx-time">${fmt(t.timestamp)}${route?" · "+route:""}</span></div>
+      <div class="tx-right"><span class="tx-amt">${ok?rs(t.amount):"—"}</span>
+        <span class="tx-status ${ok?"ok":"bad"}">${label}</span></div>
+    </div>`;
+  }).join("");
+
+  // pager
+  if(pages > 1){
+    $("taps-pager").innerHTML = `
+      <button class="pg-btn" ${tapsPage<=1?"disabled":""} id="tp-prev">‹ Prev</button>
+      <span class="pg-info">Page ${tapsPage} / ${pages}</span>
+      <button class="pg-btn" ${tapsPage>=pages?"disabled":""} id="tp-next">Next ›</button>`;
+    const prev=$("tp-prev"), next=$("tp-next");
+    if(prev) prev.onclick=()=>{ if(tapsPage>1){tapsPage--; renderTaps();} };
+    if(next) next.onclick=()=>{ if(tapsPage<pages){tapsPage++; renderTaps();} };
+  } else {
+    $("taps-pager").innerHTML = "";
+  }
+}
+
+// date filter wiring
+if($("taps-date")) $("taps-date").addEventListener("change", ()=>{ tapsPage=1; renderTaps(); });
+if($("taps-clear")) $("taps-clear").addEventListener("click", ()=>{ $("taps-date").value=""; tapsPage=1; renderTaps(); });
+if($("taps-download")) $("taps-download").addEventListener("click", ()=>{
+  const d=$("taps-date").value; window.open("/api/operator/taps.pdf"+(d?"?date="+d:""), "_blank");
+});
+
+// ---------- end route (operator can end anytime) ----------
+$("end-route-btn").addEventListener("click", async ()=>{
+  if(!confirm("End this route now? The bus will have no active route until you start one.")) return;
+  state = await (await fetch("/api/operator/end-route",{method:"POST",
+    headers:{"Content-Type":"application/json"},body:JSON.stringify({bus:BUS})})).json();
+  await loadRoutes();
+  renderState();
+});
+
+// ---------- profile edit ----------
+const profileOverlay = $("profile-overlay");
+$("edit-profile-btn").addEventListener("click", ()=>{
+  $("pf-name").value = (driverName && driverName !== "Operator") ? driverName : "";
+  $("pf-pin").value = "";
+  $("pf-error").textContent = "";
+  profileOverlay.classList.add("open");
+});
+$("pf-cancel").addEventListener("click", ()=> profileOverlay.classList.remove("open"));
+$("pf-save").addEventListener("click", async ()=>{
+  const name = $("pf-name").value.trim();
+  const new_pin = $("pf-pin").value.trim();
+  const err = $("pf-error");
+  if(!name){ err.textContent = "Name cannot be empty"; return; }
+  if(!driverNum){ err.textContent = "No operator id — log in again"; return; }
+  try{
+    const res = await fetch(`/api/operator/${driverNum}/profile`,{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({name,new_pin})});
+    const data = await res.json();
+    if(res.ok && data.ok){
+      driverName = data.name;
+      $("op-driver").textContent = data.name;
+      profileOverlay.classList.remove("open");
+    } else { err.textContent = data.error || "Update failed"; }
+  }catch(e){ err.textContent = "Server error — try again"; }
+});
+
+// ---------- cash settlement (Layer 3) ----------
+let currentRideCode = null;
+
+$("lookup-code-btn").addEventListener("click", lookupCode);
+$("ride-code-input").addEventListener("keydown", e=>{ if(e.key==="Enter") lookupCode(); });
+
+let settlePoll = null;

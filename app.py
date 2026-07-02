@@ -611,6 +611,160 @@ def api_passenger_report(uid):
                     headers={"Content-Disposition": f"attachment; filename=history_{uid}.csv"})
 
 
+# ==================== Recharge: auto-credit (mock gateway) ====================
+
+def _make_ref():
+    return "NPX-" + "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
+
+
+@app.route("/api/passenger/<uid>/recharge/initiate", methods=["POST"])
+def api_recharge_initiate(uid):
+    uid = uid.upper()
+    d = request.json or {}
+    try:
+        amount = int(d.get("amount", 0))
+    except (TypeError, ValueError):
+        amount = 0
+    if amount < 1:
+        return jsonify({"error": "invalid amount"}), 400
+
+    conn = db()
+    if not conn.execute("SELECT 1 FROM users WHERE uid=?", (uid,)).fetchone():
+        conn.close()
+        return jsonify({"error": "card not found"}), 404
+
+    # unique ref
+    for _ in range(5):
+        ref = _make_ref()
+        if not conn.execute("SELECT 1 FROM recharges WHERE txn_ref=?", (ref,)).fetchone():
+            break
+    conn.execute("""INSERT INTO recharges (uid, txn_ref, amount, status, initiated_at)
+                    VALUES (?,?,?, 'initiated', ?)""", (uid, ref, amount, now_iso()))
+    conn.commit(); conn.close()
+    return jsonify({"txn_ref": ref, "amount": amount, "status": "initiated"})
+
+
+@app.route("/api/passenger/<uid>/recharge/verify", methods=["POST"])
+def api_recharge_verify(uid):
+    uid = uid.upper()
+    d = request.json or {}
+    ref = (d.get("txn_ref") or "").strip()
+    with db_lock:
+        conn = db(); cur = conn.cursor()
+        r = cur.execute("SELECT id, amount, status FROM recharges WHERE txn_ref=? AND uid=?",
+                        (ref, uid)).fetchone()
+        if not r:
+            conn.close()
+            return jsonify({"error": "unknown transaction"}), 404
+        if r["status"] != "initiated":
+            conn.close()
+            return jsonify({"error": "already processed", "status": r["status"]}), 409
+
+        # mock gateway decision
+        if random.random() <= MOCK_FAIL_RATE:
+            cur.execute("UPDATE recharges SET status='failed', verified_at=? WHERE id=?",
+                        (now_iso(), r["id"]))
+            conn.commit(); conn.close()
+            return jsonify({"status": "failed",
+                            "reason": "Payment declined by gateway. Please try again."})
+
+        cur.execute("UPDATE users SET balance=balance+? WHERE uid=?", (r["amount"], uid))
+        cur.execute("UPDATE recharges SET status='success', verified_at=? WHERE id=?",
+                    (now_iso(), r["id"]))
+        bal = cur.execute("SELECT balance FROM users WHERE uid=?", (uid,)).fetchone()["balance"]
+        conn.commit(); conn.close()
+    return jsonify({"status": "success", "amount": r["amount"], "balance": bal, "txn_ref": ref})
+
+
+@app.route("/api/passenger/<uid>/travel.pdf")
+def api_passenger_travel_pdf(uid):
+    """Passenger travel statement (respects the dashboard's date filter)."""
+    uid = uid.upper()
+    date = request.args.get("date", "").strip()
+    conn = db()
+    u = conn.execute("SELECT name, balance FROM users WHERE uid=?", (uid,)).fetchone()
+    if not u:
+        conn.close()
+        return jsonify({"error": "card not found"}), 404
+    q = """SELECT timestamp, amount, balance_after, status, bus_no
+           FROM transactions WHERE uid=?"""
+    args = [uid]
+    if date:
+        q += " AND timestamp LIKE ?"; args.append(date + "%")
+    q += " ORDER BY id DESC"
+    txns = conn.execute(q, args).fetchall()
+
+    label = {"OK": "Card fare", "CASH": "Cash", "PARTIAL": "Partial",
+             "LOW": "Low balance", "DENIED": "Denied", "BLOCKED": "Blocked"}
+    rows, total = [], 0
+    for t in txns:
+        ride = conn.execute("""SELECT board_stop, exit_stop FROM rides
+                               WHERE uid=? AND exited_at<=?
+                               ORDER BY id DESC LIMIT 1""", (uid, t["timestamp"])).fetchone()
+        route = f"{ride['board_stop']} -> {ride['exit_stop']}" if ride and ride["board_stop"] else "-"
+        amt = t["amount"] if t["status"] in ("OK", "CASH", "PARTIAL") else 0
+        total += amt
+        rows.append([_fmt_ts(t["timestamp"]), route, t["bus_no"] or "-",
+                     label.get(t["status"], t["status"]), f"Rs {amt}",
+                     f"Rs {t['balance_after']}"])
+    conn.close()
+    subtitle = (f"{u['name']} · Card {uid} · "
+                f"{'Date: ' + date if date else 'All records'} · {len(rows)} trips")
+    pdf = _build_report_pdf("Travel Statement", subtitle,
+                            ["Date & Time", "Journey (board -> exit)", "Bus", "Type",
+                             "Amount", "Balance after"],
+                            rows, f"Total spent: Rs {total}   ·   Current balance: Rs {u['balance']}")
+    fname = f"travel_{uid}_{date or 'all'}.pdf"
+    return Response(pdf, mimetype="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
+@app.route("/api/passenger/<uid>/recharges.pdf")
+def api_passenger_recharges_pdf(uid):
+    """Passenger recharge statement (respects the dashboard's date filter)."""
+    uid = uid.upper()
+    date = request.args.get("date", "").strip()
+    conn = db()
+    u = conn.execute("SELECT name, balance FROM users WHERE uid=?", (uid,)).fetchone()
+    if not u:
+        conn.close()
+        return jsonify({"error": "card not found"}), 404
+    q = """SELECT txn_ref, amount, status, initiated_at, verified_at
+           FROM recharges WHERE uid=?"""
+    args = [uid]
+    if date:
+        q += " AND initiated_at LIKE ?"; args.append(date + "%")
+    q += " ORDER BY id DESC"
+    rows_db = conn.execute(q, args).fetchall()
+    conn.close()
+
+    rows, total = [], 0
+    for r in rows_db:
+        if r["status"] == "success":
+            total += r["amount"]
+        rows.append([_fmt_ts(r["initiated_at"]), r["txn_ref"], f"Rs {r['amount']}",
+                     r["status"].capitalize(),
+                     _fmt_ts(r["verified_at"]) if r["verified_at"] else "-"])
+    subtitle = (f"{u['name']} · Card {uid} · "
+                f"{'Date: ' + date if date else 'All records'} · {len(rows)} recharges")
+    pdf = _build_report_pdf("Recharge Statement", subtitle,
+                            ["Initiated", "Reference", "Amount", "Status", "Verified"],
+                            rows, f"Total recharged (successful): Rs {total}   ·   Current balance: Rs {u['balance']}")
+    fname = f"recharges_{uid}_{date or 'all'}.pdf"
+    return Response(pdf, mimetype="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
+@app.route("/api/passenger/<uid>/transactions/recharge")
+def api_recharge_history(uid):
+    uid = uid.upper()
+    conn = db()
+    rows = conn.execute("""SELECT txn_ref, amount, status, initiated_at, verified_at
+                           FROM recharges WHERE uid=? ORDER BY id DESC""", (uid,)).fetchall()
+    conn.close()
+    return jsonify({"recharges": [dict(r) for r in rows]})
+
+
 # ==================== Start ====================
 
 if __name__ == "__main__":

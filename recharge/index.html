@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Confirm Payment</title>
+<link rel="stylesheet" href="/recharge/style.css">
+</head>
+<body>
+
+<div class="page">
+  <div class="shell" style="max-width:480px;">
+
+    <div class="top-row">
+      <div>
+        <p class="h1">Confirm &amp; pay</p>
+        <p class="sub">Recharge payment</p>
+      </div>
+      <span class="badge demo" id="modeBadge">Simulated</span>
+    </div>
+
+    <!-- error state if amount missing/invalid -->
+    <div class="danger-box" id="errorBanner" style="display:none;"></div>
+
+    <!-- PAY VIEW -->
+    <div class="panel" id="payView">
+      <div class="panel-head">
+        <span class="panel-title">Receiver details</span>
+      </div>
+
+      <div class="modal-info" style="margin:18px clamp(16px,2.5vw,22px);">
+        <div class="modal-info-row">
+          <span>Receiver name</span>
+          <span id="receiverName">—</span>
+        </div>
+        <div class="modal-info-row">
+          <span>Bank</span>
+          <span id="bankName">—</span>
+        </div>
+        <div class="modal-info-row">
+          <span>Account number</span>
+          <span class="uid-inline" id="accountNumber">—</span>
+        </div>
+      </div>
+
+      <div class="amount-stub">
+        <div class="amount-label">
+          <svg class="lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="11" width="16" height="9" rx="2"/>
+            <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+          </svg>
+          Amount due — locked
+        </div>
+        <p class="amount-value"><span id="currencySymbol">Rs.</span> <span id="amountValue">0.00</span></p>
+        <p class="amount-note">Set by your recharge request. This amount can't be edited here.</p>
+      </div>
+
+      <div style="padding: 4px clamp(16px,2.5vw,22px) clamp(16px,2.5vw,22px);">
+        <button class="btn" id="payBtn" style="width:100%;">Pay now</button>
+        <p class="secure-note">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="11" width="16" height="9" rx="2"/>
+            <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+          </svg>
+          Simulated secure transfer
+        </p>
+      </div>
+    </div>
+
+    <!-- RECEIPT VIEW -->
+    <div class="panel receipt-panel" id="receiptView" style="display:none;">
+      <div class="receipt-body">
+        <div class="check-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#2DD4A7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 6 9 17l-5-5"/>
+          </svg>
+        </div>
+        <p class="modal-title" style="text-align:center;">Payment successful</p>
+        <p class="modal-sub" style="text-align:center; margin-bottom:20px;">Your recharge has been credited.</p>
+
+        <div class="modal-info">
+          <div class="modal-info-row"><span>Receiver</span><span id="rcptReceiver">—</span></div>
+          <div class="modal-info-row"><span>Bank</span><span id="rcptBank">—</span></div>
+          <div class="modal-info-row"><span>Account no.</span><span id="rcptAccount">—</span></div>
+          <div class="modal-info-row"><span>Transaction ID</span><span id="rcptTxn">—</span></div>
+          <div class="modal-info-row"><span>Date &amp; time</span><span id="rcptDate">—</span></div>
+          <div class="modal-info-row">
+            <span>Amount paid</span>
+            <span id="rcptAmount" style="color:var(--accent); font-weight:700; font-size:15px;">—</span>
+          </div>
+        </div>
+
+        <button class="btn-ghost" id="doneBtn" style="width:100%; margin-top:16px;">Back to passenger app</button>
+      </div>
+    </div>
+
+    <p class="footer-note">Receiver details are fixed and cannot be changed from this page.</p>
+
+  </div>
+</div>
+
+<script src="/recharge/scripts.js"></script>
+</body>
+</html>

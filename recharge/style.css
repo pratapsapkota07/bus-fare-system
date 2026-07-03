@@ -1,0 +1,94 @@
+/* style.css — Confirm & Pay page
+   Self-contained stylesheet. Theme (colors, radius, type) matches the
+   main dashboard style.css, but only includes the base + components
+   actually used on this page (no dashboard-only classes like .card-grid,
+   .rfid, .tx-row, .filter-btn, etc).
+*/
+
+:root {
+  --bg: #EAF1F8;
+  --surface: #F8FBFF;
+  --surface-alt: #DCE7F3;
+  --line: rgba(40, 60, 90, 0.10);
+  --text: #1F2A44;
+  --text-dim: #62708A;
+  --accent: #4F7DF3;
+  --accent-dim: #DDE7FF;
+  --danger: #E05D6F;
+  --danger-dim: #F8DCE1;
+  --radius: 16px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+.page {
+  min-height: 100%;
+  width: 100%;
+  padding: clamp(16px, 4vw, 40px);
+  position: relative;
+}
+
+.shell {
+  max-width: 1080px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(16px, 3vw, 28px);
+}
+
+/* header */
+.top-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.h1 {
+  font-size: clamp(20px, 3vw, 28px);
+  font-weight: 600;
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+
+.sub {
+  color: var(--text-dim);
+  font-size: 13px;
+  margin: 2px 0 0;
+}
+
+.badge {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.badge.live { background: var(--accent-dim); color: var(--accent); }
+.badge.demo { background: var(--danger-dim); color: var(--danger); }
+
+/* panel */
+.panel {
+  background: var(--surface);
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: clamp(14px,2vw,18px) clamp(16px,2.5vw,22px);
+  border-bottom: 1px solid var(--line);
+}

@@ -765,6 +765,50 @@ def api_recharge_history(uid):
     return jsonify({"recharges": [dict(r) for r in rows]})
 
 
+# ==================== Operator / bus dashboard ====================
+
+@app.route("/api/recent-taps")
+def api_recent_taps():
+    conn = db()
+    rows = conn.execute("""SELECT t.id, t.timestamp, t.uid, COALESCE(u.name,'-') name,
+                                  t.amount, t.balance_after, t.status
+                           FROM transactions t LEFT JOIN users u ON t.uid=u.uid
+                           WHERE t.bus_no=? ORDER BY t.id DESC LIMIT 200""", (BUS,)).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        # attach the board->exit stops from the closest ride for this uid at that time
+        ride = conn.execute("""SELECT board_stop, exit_stop FROM rides
+                               WHERE uid=? AND bus_no=? AND exited_at<=?
+                               ORDER BY id DESC LIMIT 1""",
+                            (d["uid"], BUS, d["timestamp"])).fetchone()
+        d["board_stop"] = ride["board_stop"] if ride else None
+        d["exit_stop"]  = ride["exit_stop"] if ride else None
+        out.append(d)
+    conn.close()
+    return jsonify(out)
+
+
+@app.route("/api/bus-stats")
+def api_bus_stats():
+    today = datetime.now().date().isoformat()
+    conn = db()
+    row = conn.execute("""SELECT COUNT(*) taps, COALESCE(SUM(amount),0) revenue
+                          FROM transactions
+                          WHERE bus_no=? AND status IN ('OK','CASH') AND timestamp LIKE ?""",
+                       (BUS, today + "%")).fetchone()
+    split = conn.execute("""SELECT status, COALESCE(SUM(amount),0) amt
+                            FROM transactions
+                            WHERE bus_no=? AND status IN ('OK','CASH') AND timestamp LIKE ?
+                            GROUP BY status""", (BUS, today + "%")).fetchall()
+    conn.close()
+    card_rev = next((r["amt"] for r in split if r["status"] == "OK"), 0)
+    cash_rev = next((r["amt"] for r in split if r["status"] == "CASH"), 0)
+    return jsonify({"bus": BUS, "passengers_today": row["taps"],
+                    "revenue_today": row["revenue"],
+                    "card_revenue": card_rev, "cash_revenue": cash_rev})
+
+
 # ==================== Start ====================
 
 if __name__ == "__main__":

@@ -212,3 +212,230 @@ html, body {
   font-family: inherit;
 }
 .date-filter:focus { border-color: var(--accent); outline: none; }
+
+/* buttons */
+.btn {
+  background: var(--accent);
+  color: var(--bg);
+  border: none;
+  padding: 10px 18px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--line);
+  padding: 10px 18px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+
+.btn-danger {
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid rgba(244,114,122,0.35);
+  padding: 10px 18px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-sm { padding: 7px 14px; font-size: 13px; border-radius: 8px; }
+
+/* transaction rows */
+.tx-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  padding: 14px clamp(16px,2.5vw,22px);
+  border-bottom: 1px solid var(--line);
+  align-items: center;
+}
+.tx-row:last-child { border-bottom: none; }
+
+.tx-left { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tx-route { font-size: 15px; font-weight: 500; margin: 0; }
+.tx-time { color: var(--text-dim); font-size: 12px; margin: 0; }
+
+.tx-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.tx-amount { font-size: 15px; font-weight: 600; text-align: right; }
+
+/* status labels */
+.tx-status {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.tx-status.ok   { background: var(--accent-dim); color: var(--accent); }
+.tx-status.bad  { background: var(--danger-dim); color: var(--danger); }
+.tx-status.warn { background: var(--warn-dim);   color: var(--warn); }
+
+/* pager */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 14px;
+  border-top: 1px solid var(--line);
+}
+.pager-info { font-size: 13px; color: var(--text-dim); min-width: 96px; text-align: center; }
+.pager button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* pills (card status) */
+.pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  display: inline-block;
+}
+.pill.ok       { background: var(--accent-dim); color: var(--accent); }
+.pill.bad      { background: var(--danger-dim); color: var(--danger); }
+.pill.success  { background: var(--accent-dim); color: var(--accent); }
+.pill.rejected { background: var(--danger-dim); color: var(--danger); }
+.pill.default  { background: var(--line);       color: var(--text-dim); }
+
+.empty-msg { color: var(--text-dim); padding: 28px; text-align: center; margin: 0; }
+.footer-note { color: var(--text-dim); font-size: 12px; text-align: center; margin: 0; }
+
+/* overlay / modal */
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(8,15,24,0.75);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 10;
+}
+.overlay.open { display: flex; }
+
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 24px;
+  width: 100%;
+  max-width: 380px;
+}
+
+.modal-title { font-size: 18px; font-weight: 600; margin: 0; }
+.modal-sub { color: var(--text-dim); font-size: 13px; margin: 6px 0 0; }
+
+.modal-info {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  margin: 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.modal-info-row { display: flex; justify-content: space-between; font-size: 13px; }
+.modal-info-row span:first-child { color: var(--text-dim); }
+.modal-info-row span:last-child  { font-weight: 500; }
+
+.modal-actions { display: flex; gap: 10px; }
+.modal-actions .btn,
+.modal-actions .btn-ghost,
+.modal-actions .btn-danger { flex: 1; text-align: center; }
+
+.danger-box {
+  background: var(--danger-dim);
+  border: 1px solid rgba(244,114,122,0.25);
+  color: var(--danger);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+  margin: 0 0 16px;
+}
+
+/* form fields */
+.field-label {
+  display: block;
+  color: var(--text-dim);
+  font-size: 13px;
+  margin: 0 0 6px;
+}
+
+.field-input {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  border-radius: 10px;
+  padding: 12px 14px;
+  outline: none;
+  font-family: inherit;
+}
+
+.field-input::placeholder { color: var(--text-dim); font-weight: 400; }
+.field-input:focus { border-color: var(--accent); }
+.field-input.invalid { border-color: var(--danger); }
+
+.field-error {
+  color: var(--danger);
+  font-size: 12px;
+  min-height: 16px;
+  margin: 6px 0 16px;
+}
+
+/* live bus location (Layer 2) */
+.bus-at { font-size: 14px; color: var(--text-dim); margin: 0 0 4px; }
+.bus-current { font-size: 18px; margin: 0 0 14px; }
+.bus-current b { color: var(--accent); }
+.pax-stop-line { display: flex; align-items: center; flex-wrap: wrap; overflow-x: auto; padding: 4px 0; }
+.pax-stop { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 60px; }
+
+/* live-view: per-route cards + badges */
+.route-live { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.route-live:last-child { border-bottom: none; }
+.route-live.empty { opacity: .7; }
+.route-live-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+.route-name { font-size: 15px; font-weight: 600; }
+.route-badge { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--surface-alt); color: var(--text-dim); white-space: nowrap; }
+.route-badge.live { background: var(--accent-dim); color: var(--accent); }
+.bus-current.sm { font-size: 14px; margin: 0 0 8px; }
+.board-tag { font-size: 9px; font-weight: 700; color: var(--accent); background: var(--accent-dim); padding: 1px 6px; border-radius: 6px; margin-top: 2px; }
+
+/* cash due panel */
+.cashdue-item { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.cashdue-item:last-child { border-bottom: none; }
+.cashdue-code { font-size: 24px; font-weight: 800; letter-spacing: .1em; color: var(--accent); background: var(--accent-dim); padding: 10px 16px; border-radius: 12px; font-family: monospace; }
+.cashdue-info { flex: 1; min-width: 160px; }
+.cashdue-route { font-size: 14px; font-weight: 600; margin: 0 0 2px; }
+.cashdue-amt { font-size: 13px; color: var(--text-dim); margin: 0; }
+.cashdue-amt b { color: var(--danger); }
+.cashdue-badge { font-size: 11px; font-weight: 700; color: var(--danger); background: var(--danger-dim); padding: 4px 12px; border-radius: 999px; }
+.pax-stop .pdot { width: 12px; height: 12px; border-radius: 50%; background: var(--surface-alt); border: 2px solid var(--line); }
+.pax-stop .pname { font-size: 10px; color: var(--text-dim); text-align: center; max-width: 68px; }
+.pax-stop.passed .pdot { background: var(--accent-dim); border-color: var(--accent-dim); }
+.pax-stop.current .pdot { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-dim); }
+.pax-stop.current .pname { color: var(--accent); font-weight: 700; }
+.pax-conn { flex: 1; height: 2px; background: var(--line); min-width: 16px; }

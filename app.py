@@ -809,6 +809,137 @@ def api_bus_stats():
                     "card_revenue": card_rev, "cash_revenue": cash_rev})
 
 
+# ==================== Main admin (TransitOS console) ====================
+
+@app.route("/api/admin/data")
+def api_admin_data():
+    conn = db()
+    cards = conn.execute("""SELECT u.uid, u.uid AS card_id, u.name, u.balance, u.status,
+                                   COALESCE(u.card_type,'passenger') AS card_type,
+                                   u.driver_id, u.phone, u.email
+                            FROM users u ORDER BY u.name""").fetchall()
+    txns = conn.execute("""SELECT t.id AS transaction_id, t.uid, COALESCE(u.name,'-') name,
+                                  t.amount, t.balance_after, t.status, t.timestamp,
+                                  t.bus_no AS bus_no
+                           FROM transactions t LEFT JOIN users u ON t.uid=u.uid
+                           ORDER BY t.id DESC LIMIT 200""").fetchall()
+    rechs = conn.execute("""SELECT r.id, r.txn_ref, r.uid, COALESCE(u.name,'-') name,
+                                   r.amount, r.status, r.initiated_at, r.verified_at
+                            FROM recharges r LEFT JOIN users u ON r.uid=u.uid
+                            ORDER BY r.id DESC LIMIT 200""").fetchall()
+    conn.close()
+
+    # split master cards (operators) from passenger cards
+    passengers, operators = [], []
+    for c in cards:
+        row = dict(c)
+        if row["card_type"] == "master":
+            row["login_id"] = f"DRV-{row['driver_id']:03d}" if row.get("driver_id") else "—"
+            operators.append(row)
+        else:
+            passengers.append(row)
+
+    tx_out = []
+    for t in txns:
+        row = dict(t)
+        row["amount"] = row["amount"] if row["status"] in ("OK", "CASH") else 0
+        row["status"] = _tx_status_public(row["status"])
+        row["board_stop"] = row.get("bus_no") or "—"
+        row["dest_stop"] = "—"
+        tx_out.append(row)
+
+    return jsonify(cards=passengers,          # passengers only (back-compat name)
+                   operators=operators,        # master-card holders
+                   transactions=tx_out,
+                   recharges=[dict(r) for r in rechs])
+
+
+@app.route("/api/admin/card/<uid>/block", methods=["POST"])
+def api_admin_block(uid):
+    conn = db(); conn.execute("UPDATE users SET status='blocked' WHERE uid=?", (uid.upper(),))
+    conn.commit(); conn.close()
+    return jsonify({"uid": uid.upper(), "status": "blocked"})
+
+
+@app.route("/api/admin/card/<uid>/unblock", methods=["POST"])
+def api_admin_unblock(uid):
+    conn = db(); conn.execute("UPDATE users SET status='active' WHERE uid=?", (uid.upper(),))
+    conn.commit(); conn.close()
+    return jsonify({"uid": uid.upper(), "status": "active"})
+
+
+@app.route("/api/admin/passenger", methods=["POST"])
+def api_admin_add_passenger():
+    d = request.json or {}
+    name = (d.get("name") or "").strip()
+    uid = (d.get("uid") or "").strip().upper()
+    phone = (d.get("phone") or "").strip()
+    email = (d.get("email") or "").strip().lower()
+    try:
+        balance = int(d.get("balance", 0))
+    except (TypeError, ValueError):
+        balance = 0
+    if not name or not uid:
+        return jsonify({"error": "name_and_uid_required"}), 400
+    conn = db()
+    if conn.execute("SELECT 1 FROM users WHERE uid=?", (uid,)).fetchone():
+        conn.close()
+        return jsonify({"error": "uid_exists"}), 409
+    if phone and conn.execute("SELECT 1 FROM users WHERE phone=?", (phone,)).fetchone():
+        conn.close()
+        return jsonify({"error": "phone_exists"}), 409
+    conn.execute("""INSERT INTO users (uid,name,pin,phone,email,balance,status,card_type)
+                    VALUES (?,?, '0000', ?, ?, ?, 'active','passenger')""",
+                 (uid, name, phone or None, email or None, balance))
+    conn.commit(); conn.close()
+    return jsonify({"uid": uid, "name": name, "balance": balance})
+
+
+@app.route("/api/admin/passenger/<uid>", methods=["POST"])
+def api_admin_edit_passenger(uid):
+    """Admin updates an existing passenger's name / phone / email."""
+    uid = uid.strip().upper()
+    d = request.json or {}
+    name = (d.get("name") or "").strip()
+    phone = (d.get("phone") or "").strip()
+    email = (d.get("email") or "").strip().lower()
+    conn = db()
+    row = conn.execute("SELECT uid FROM users WHERE uid=?", (uid,)).fetchone()
+    if not row:
+        conn.close()
+        return jsonify({"error": "not_found"}), 404
+    if not name:
+        conn.close()
+        return jsonify({"error": "name_required"}), 400
+    if phone and conn.execute("SELECT 1 FROM users WHERE phone=? AND uid<>?", (phone, uid)).fetchone():
+        conn.close()
+        return jsonify({"error": "phone_exists"}), 409
+    if email and conn.execute("SELECT 1 FROM users WHERE email=? AND uid<>?", (email, uid)).fetchone():
+        conn.close()
+        return jsonify({"error": "email_exists"}), 409
+    conn.execute("UPDATE users SET name=?, phone=?, email=? WHERE uid=?",
+                 (name, phone or None, email or None, uid))
+    conn.commit(); conn.close()
+    return jsonify({"ok": True, "uid": uid, "name": name, "phone": phone, "email": email})
+
+
+@app.route("/api/admin/export.csv")
+def api_admin_export():
+    conn = db()
+    rows = conn.execute("""SELECT t.id, t.timestamp, COALESCE(u.name,'-') name, t.uid,
+                                  t.bus_no, t.amount, t.status
+                           FROM transactions t LEFT JOIN users u ON t.uid=u.uid
+                           ORDER BY t.id DESC""").fetchall()
+    conn.close()
+    out = io.StringIO(); w = csv.writer(out)
+    w.writerow(["Txn ID", "Time", "Passenger", "UID", "Bus", "Amount", "Status"])
+    for r in rows:
+        w.writerow([r["id"], r["timestamp"], r["name"], r["uid"],
+                    r["bus_no"] or "-", r["amount"], r["status"]])
+    return Response(out.getvalue(), mimetype="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=transactions.csv"})
+
+
 # ==================== Start ====================
 
 if __name__ == "__main__":

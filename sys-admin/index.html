@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TransitOS — Admin</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+<link rel="stylesheet" href="/sys-admin/style.css">
+</head>
+<body>
+<div class="dash">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand"><i class="ti ti-bus"></i> TransitOS</div>
+
+    <span class="nav-section">Overview</span>
+    <div class="nav-item active" data-section="dashboard"><i class="ti ti-layout-dashboard"></i>Dashboard</div>
+
+    <span class="nav-section">Records</span>
+    <div class="nav-item" data-section="passengers"><i class="ti ti-users"></i>Passengers</div>
+    <div class="nav-item" data-section="operators"><i class="ti ti-steering-wheel"></i>Operators</div>
+    <div class="nav-item" data-section="cards"><i class="ti ti-credit-card"></i>RFID Cards</div>
+    <div class="nav-item" data-section="transactions"><i class="ti ti-receipt"></i>Transactions</div>
+    <div class="nav-item" data-section="recharges"><i class="ti ti-cash"></i>Recharges</div>
+
+    <span class="nav-section">Network</span>
+    <div class="nav-item" data-section="routes"><i class="ti ti-map-pin"></i>Routes &amp; Fares</div>
+
+    <div class="sidebar-foot"><a href="/admin/logout"><i class="ti ti-logout"></i> Log out</a></div>
+  </aside>
+
+  <!-- Main -->
+  <div class="main">
+    <div class="topbar">
+      <div>
+        <div class="topbar-title" id="topbar-title">Dashboard</div>
+        <div class="topbar-sub" id="topbar-date"></div>
+      </div>
+      <div class="topbar-right">
+        <div class="live-badge"><div class="live-dot"></div>Live</div>
+      </div>
+    </div>
+
+    <!-- DASHBOARD -->
+    <section class="section active" id="sec-dashboard">
+      <div class="content">
+        <div class="kpi-grid">
+          <div class="kpi"><div class="kpi-label">Rides today</div><div class="kpi-val accent" id="kpi-rides">—</div></div>
+          <div class="kpi"><div class="kpi-label">Total balance</div><div class="kpi-val" id="kpi-balance">—</div></div>
+          <div class="kpi"><div class="kpi-label">Rejected taps</div><div class="kpi-val danger" id="kpi-rejected">—</div></div>
+          <div class="kpi"><div class="kpi-label">Recharged (success)</div><div class="kpi-val blue" id="kpi-recharged">—</div></div>
+          <div class="kpi"><div class="kpi-label">Active cards</div><div class="kpi-val accent" id="kpi-active">—</div></div>
+          <div class="kpi"><div class="kpi-label">Blocked cards</div><div class="kpi-val danger" id="kpi-blocked">—</div></div>
+        </div>
+
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head"><span class="panel-title">Revenue by bus</span></div>
+            <div class="bar-chart" id="route-bars"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><span class="panel-title">Recent recharges</span></div>
+            <div id="recent-recharges"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PASSENGERS -->
+    <section class="section" id="sec-passengers">
+      <div class="content">
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-title">All Passengers</span>
+            <div class="head-actions">
+              <div class="mini-search-wrap"><i class="ti ti-search"></i><input class="mini-search" id="passenger-search" placeholder="Search name / UID…"></div>
+              <button class="btn-primary" id="add-passenger-btn"><i class="ti ti-plus"></i> Add Passenger</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Card UID</th><th>Balance</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody id="passenger-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- OPERATORS (master-card holders) -->
+    <section class="section" id="sec-operators">
+      <div class="content">
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-title">Operators</span>
+            <span class="muted-note">An operator is the holder of a master card. Master taps collect cash fares (no deduction).</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Operator</th><th>Master Card UID</th><th>Login ID</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody id="operator-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RFID CARDS -->
+    <section class="section" id="sec-cards">
+      <div class="content">
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-title">RFID Cards</span>
+            <div class="head-actions">
+              <div class="mini-search-wrap"><i class="ti ti-search"></i><input class="mini-search" id="card-search" placeholder="Search UID / holder…"></div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>UID</th><th>Holder</th><th>Type</th><th>Balance</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody id="card-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TRANSACTIONS -->
+    <section class="section" id="sec-transactions">
+      <div class="content">
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-title">All Transactions</span>
+            <div class="head-actions">
+              <div class="filter-tabs" id="tx-filter">
+                <button class="ftab active" data-f="all">All</button>
+                <button class="ftab" data-f="success">Fare paid</button>
+                <button class="ftab" data-f="rejected">Rejected</button>
+              </div>
+              <a class="btn-ghost" href="/api/admin/export.csv"><i class="ti ti-download"></i> Export CSV</a>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Txn ID</th><th>Passenger</th><th>Bus</th><th>Amount</th><th>Status</th><th>Time</th></tr></thead>
+              <tbody id="tx-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RECHARGES (auto-credit history, read-only) -->
+    <section class="section" id="sec-recharges">
+      <div class="content">
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-title">Recharge History</span>
+            <span class="muted-note">Credited automatically via mock payment gateway — no manual approval.</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Txn Ref</th><th>Passenger</th><th>Card UID</th><th>Amount</th><th>Status</th><th>Initiated</th><th>Verified</th></tr></thead>
+              <tbody id="recharge-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ROUTES & FARES -->
+    <section class="section" id="sec-routes">
+      <div class="content">
+
+        <!-- Fare engine -->
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-title">Fare Engine</span>
+            <span class="pill pill-blue" id="rate-badge">Rs —/km</span>
+          </div>
+          <div class="panel-body">
+            <div class="settings-grid">
+              <div><label>Fuel price (Rs/L)</label><input type="number" id="s-fuel" step="0.5"></div>
+              <div><label>Efficiency (km/L)</label><input type="number" id="s-eff" step="0.1"></div>
+              <div><label>Margin (×)</label><input type="number" id="s-margin" step="0.1"></div>
+              <div><label>Avg passengers</label><input type="number" id="s-pax" step="1"></div>
+              <div><label>Base fare (Rs)</label><input type="number" id="s-base" step="1"></div>
+              <div><label>Min/segment (Rs)</label><input type="number" id="s-minseg" step="1"></div>
+              <div class="settings-save"><button class="btn-primary" id="save-settings">Save &amp; recompute</button></div>
+            </div>
+            <p class="muted-note" style="margin-top:12px">Rate = (fuel ÷ efficiency × margin) ÷ passengers. Fare = base + Σ(segment km × rate), each segment ≥ min.</p>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <!-- Routes list -->
+          <div class="panel">
+            <div class="panel-head"><span class="panel-title">Routes</span></div>
+            <div class="panel-body">
+              <div class="add-route-row">
+                <input id="new-route-name" placeholder="Route 7: Kathmandu–Bhaktapur">
+                <input id="new-route-bus" placeholder="Bus no." style="max-width:110px">
+                <button class="btn-primary" id="add-route">Add</button>
+              </div>
+              <div id="routes-list"></div>
+            </div>
+          </div>
+
+          <!-- Stops editor -->
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title" id="editor-title">Stops</span>
+              <button class="btn-ghost btn-sm" id="add-stop" style="margin-left:auto">+ Add stop</button>
+            </div>
+            <div class="panel-body">
+              <div id="stops-editor"><p class="muted-note">Select a route to edit its stops.</p></div>
+              <div class="stops-actions" id="stops-actions" style="display:none">
+                <button class="btn-primary" id="save-stops">Save stops</button>
+                <button class="btn-ghost" id="preview-fares">Preview fare table</button>
+              </div>
+              <p class="muted-note" style="margin-top:8px">Distance = km from each stop to the <b>next</b>. Last stop's distance is ignored.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Fare matrix -->
+        <div class="panel" id="matrix-panel" style="display:none">
+          <div class="panel-head"><span class="panel-title">Fare Table (stop → stop, Rs)</span></div>
+          <div class="panel-body"><div class="table-wrap"><table class="matrix" id="matrix"></table></div></div>
+        </div>
+
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<!-- Add Passenger modal -->
+<div class="modal-backdrop" id="modal-backdrop"></div>
+<div class="modal" id="modal-passenger">
+  <div class="modal-head">
+    <span class="modal-title" id="modal-passenger-title">Add Passenger</span>
+    <button class="modal-close" data-modal="modal-passenger"><i class="ti ti-x"></i></button>
+  </div>
+  <div class="modal-body">
+    <div class="form-row"><label>Full Name</label><input id="f-name" placeholder="e.g. Ram Thapa"></div>
+    <div class="form-row"><label>Phone Number</label><input id="f-phone" placeholder="98XXXXXXXX"></div>
+    <div class="form-row"><label>Email (optional)</label><input id="f-email" placeholder="name@mail.com"></div>
+    <div class="form-row" id="row-uid"><label>Card UID</label><input id="f-uid" placeholder="D097DF5F"></div>
+    <div class="form-row" id="row-balance"><label>Initial Balance (Rs)</label><input id="f-balance" type="number" placeholder="0"></div>
+  </div>
+  <div class="modal-foot">
+    <button class="btn-ghost" data-modal="modal-passenger">Cancel</button>
+    <button class="btn-primary" id="save-passenger-btn">Save Passenger</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/sys-admin/script.js"></script>
+</body>
+</html>

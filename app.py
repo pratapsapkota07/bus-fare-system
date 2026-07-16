@@ -940,6 +940,126 @@ def api_admin_export():
                     headers={"Content-Disposition": "attachment; filename=transactions.csv"})
 
 
+# ==================== Layer 1: Routes & Fares admin API ====================
+
+@app.route("/api/admin/fare-settings", methods=["GET", "POST"])
+def api_fare_settings():
+    conn = db()
+    if request.method == "POST":
+        d = request.json or {}
+        fields = ["fuel_price", "efficiency", "margin", "avg_passengers", "base_fare", "min_segment"]
+        cur = get_settings(conn)
+        vals = []
+        for f in fields:
+            try:
+                vals.append(float(d.get(f, cur[f])))
+            except (TypeError, ValueError):
+                vals.append(cur[f])
+        conn.execute("""UPDATE fare_settings SET fuel_price=?, efficiency=?, margin=?,
+                        avg_passengers=?, base_fare=?, min_segment=? WHERE id=1""", vals)
+        conn.commit()
+    s = dict(get_settings(conn))
+    s["rate_per_km"] = rate_per_km(s)
+    conn.close()
+    return jsonify(s)
+
+
+@app.route("/api/admin/routes")
+def api_list_routes():
+    conn = db()
+    routes = conn.execute("SELECT route_id, name, bus_no FROM routes ORDER BY route_id").fetchall()
+    out = []
+    for r in routes:
+        stops = conn.execute(
+            "SELECT stop_id, seq, name, dist_to_next FROM stops WHERE route_id=? ORDER BY seq",
+            (r["route_id"],)).fetchall()
+        out.append({**dict(r), "stops": [dict(s) for s in stops]})
+    conn.close()
+    return jsonify(routes=out)
+
+
+@app.route("/api/admin/routes", methods=["POST"])
+def api_create_route():
+    d = request.json or {}
+    name = (d.get("name") or "").strip()
+    bus_no = (d.get("bus_no") or "").strip()
+    if not name:
+        return jsonify({"error": "name required"}), 400
+    conn = db(); cur = conn.cursor()
+    cur.execute("INSERT INTO routes (name, bus_no) VALUES (?,?)", (name, bus_no))
+    rid = cur.lastrowid
+    conn.commit(); conn.close()
+    return jsonify({"route_id": rid, "name": name, "bus_no": bus_no})
+
+
+@app.route("/api/admin/routes/<int:rid>", methods=["DELETE"])
+def api_delete_route(rid):
+    conn = db()
+    conn.execute("DELETE FROM stops WHERE route_id=?", (rid,))
+    conn.execute("DELETE FROM routes WHERE route_id=?", (rid,))
+    conn.commit(); conn.close()
+    return jsonify({"deleted": rid})
+
+
+@app.route("/api/admin/routes/<int:rid>/stops", methods=["POST"])
+def api_set_stops(rid):
+    """Replace the whole ordered stop list for a route.
+       Body: {"stops":[{"name":"Koteshwor","dist_to_next":2.5}, ...]}"""
+    d = request.json or {}
+    stops = d.get("stops") or []
+    conn = db(); cur = conn.cursor()
+    if not cur.execute("SELECT 1 FROM routes WHERE route_id=?", (rid,)).fetchone():
+        conn.close()
+        return jsonify({"error": "route not found"}), 404
+    cur.execute("DELETE FROM stops WHERE route_id=?", (rid,))
+    for i, st in enumerate(stops):
+        name = (st.get("name") or "").strip()
+        if not name:
+            continue
+        try:
+            dist = float(st.get("dist_to_next", 0))
+        except (TypeError, ValueError):
+            dist = 0
+        # last stop has no "next" -> distance 0
+        if i == len(stops) - 1:
+            dist = 0
+        cur.execute("INSERT INTO stops (route_id, seq, name, dist_to_next) VALUES (?,?,?,?)",
+                    (rid, i, name, dist))
+    conn.commit(); conn.close()
+    return jsonify({"route_id": rid, "count": len(stops)})
+
+
+@app.route("/api/admin/routes/<int:rid>/fare-matrix")
+def api_fare_matrix(rid):
+    """Full stop-to-stop fare table for previewing/verifying a route."""
+    conn = db()
+    stops = conn.execute(
+        "SELECT seq, name FROM stops WHERE route_id=? ORDER BY seq", (rid,)).fetchall()
+    names = [s["name"] for s in stops]
+    matrix = []
+    for a in range(len(stops)):
+        row = []
+        for b in range(len(stops)):
+            if a == b:
+                row.append(0)
+            else:
+                row.append(compute_fare(rid, stops[a]["seq"], stops[b]["seq"], conn)["total"])
+        matrix.append(row)
+    s = dict(get_settings(conn)); conn.close()
+    return jsonify(stops=names, matrix=matrix, rate_per_km=rate_per_km(s))
+
+
+@app.route("/api/admin/fare-preview")
+def api_fare_preview():
+    """Quick single fare preview: ?route=1&from=0&to=3"""
+    rid = request.args.get("route", type=int)
+    frm = request.args.get("from", type=int)
+    to  = request.args.get("to", type=int)
+    if rid is None or frm is None or to is None:
+        return jsonify({"error": "route, from, to required"}), 400
+    return jsonify(compute_fare(rid, frm, to))
+
+
 # ==================== Start ====================
 
 if __name__ == "__main__":

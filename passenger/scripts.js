@@ -136,3 +136,130 @@ document.getElementById("tx-next").addEventListener("click", () => { txPage++; r
 let currentRFilter = "all";
 let rDate = "";
 let rPage = 0;
+
+function rFiltered() {
+  return allRecharges.filter(r => {
+    if (currentRFilter === "success" && r.status !== "success") return false;
+    if (currentRFilter === "failed" && r.status !== "failed") return false;
+    if (rDate) {
+      const ts = r.verified_at || r.initiated_at || "";
+      if (!ts.startsWith(rDate)) return false;
+    }
+    return true;
+  });
+}
+
+function renderRecharges() {
+  const list = document.getElementById("recharge-list");
+  if (!list) return;
+  const rows = rFiltered();
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  if (rPage >= pages) rPage = pages - 1;
+  if (rPage < 0) rPage = 0;
+  const slice = rows.slice(rPage * PAGE_SIZE, rPage * PAGE_SIZE + PAGE_SIZE);
+
+  if (!rows.length) {
+    list.innerHTML = '<p class="empty-msg">No recharges for this filter.</p>';
+  } else {
+    list.innerHTML = slice.map(r => {
+      const ok = r.status === "success";
+      const cls = ok ? "ok" : r.status === "failed" ? "bad" : "warn";
+      const label = ok ? "Success" : r.status === "failed" ? "Failed" : r.status;
+      return `
+        <div class="tx-row">
+          <div class="tx-left">
+            <span class="tx-route">${r.txn_ref}</span>
+            <span class="tx-time">${fmt(r.verified_at || r.initiated_at)}</span>
+          </div>
+          <div class="tx-right">
+            <span class="tx-amount">${rs(r.amount)}</span>
+            <span class="tx-status ${cls}">${label}</span>
+          </div>
+        </div>`;
+    }).join("");
+  }
+
+  document.getElementById("recharge-pageinfo").textContent = `Page ${rPage + 1} of ${pages}`;
+  document.getElementById("recharge-prev").disabled = rPage === 0;
+  document.getElementById("recharge-next").disabled = rPage >= pages - 1;
+}
+
+const rFilterGroup = document.getElementById("recharge-filter-group");
+rFilterGroup.addEventListener("click", (e) => {
+  if (!e.target.classList.contains("filter-btn")) return;
+  rFilterGroup.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+  e.target.classList.add("active");
+  currentRFilter = e.target.dataset.rfilter;
+  rPage = 0;
+  renderRecharges();
+});
+document.getElementById("recharge-date").addEventListener("change", (e) => {
+  rDate = e.target.value; rPage = 0; renderRecharges();
+});
+document.getElementById("recharge-prev").addEventListener("click", () => { if (rPage > 0) { rPage--; renderRecharges(); } });
+document.getElementById("recharge-next").addEventListener("click", () => { rPage++; renderRecharges(); });
+
+// ==========================================================
+//  Recharge modal -> hand off to Confirm & Pay page
+// ==========================================================
+const rechargeOverlay = document.getElementById("recharge-overlay");
+document.getElementById("recharge-btn").addEventListener("click", () => {
+  document.getElementById("recharge-info").textContent = "Card: " + uid;
+  document.getElementById("recharge-error").textContent = "";
+  rechargeOverlay.classList.add("open");
+});
+document.getElementById("recharge-cancel-btn").addEventListener("click", () => {
+  rechargeOverlay.classList.remove("open");
+});
+document.getElementById("recharge-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const amount = parseInt(document.getElementById("recharge-amount").value);
+  const err = document.getElementById("recharge-error");
+  if (!amount || amount < 1) { err.textContent = "Enter a valid amount"; return; }
+  err.textContent = "";
+  location.href = `/recharge?uid=${uid}&amount=${amount}`;
+});
+
+// ==========================================================
+//  Deactivate card
+// ==========================================================
+const deactOverlay = document.getElementById("deactivate-overlay");
+document.getElementById("deactivate-btn").addEventListener("click", () => {
+  document.getElementById("deactivate-info").textContent = "Card: " + uid;
+  deactOverlay.classList.add("open");
+});
+document.getElementById("deactivate-cancel-btn").addEventListener("click", () => {
+  deactOverlay.classList.remove("open");
+});
+document.getElementById("deactivate-confirm-btn").addEventListener("click", async () => {
+  try {
+    const r = await fetch(`/api/passenger/${uid}/deactivate`, {method: "POST"});
+    if (!r.ok) throw new Error();
+    deactOverlay.classList.remove("open");
+    loadDashboard();
+  } catch (e) {
+    alert("Server error — try again");
+  }
+});
+
+// ==========================================================
+//  Download report (server-generated CSV)
+// ==========================================================
+// ---- statement downloads (respect the date filter, like the operator dashboard) ----
+document.getElementById("report-btn").addEventListener("click", () => {
+  const d = document.getElementById("tx-date").value;
+  window.open(`/api/passenger/${uid}/travel.pdf` + (d ? `?date=${d}` : ""), "_blank");
+});
+
+const rechargeReportBtn = document.getElementById("recharge-report-btn");
+if (rechargeReportBtn) rechargeReportBtn.addEventListener("click", () => {
+  const d = document.getElementById("recharge-date").value;
+  window.open(`/api/passenger/${uid}/recharges.pdf` + (d ? `?date=${d}` : ""), "_blank");
+});
+
+// ==========================================================
+//  Logout
+// ==========================================================
+document.getElementById("logout-btn").addEventListener("click", () => {
+  location.href = "/login/passenger";
+});

@@ -1060,6 +1060,238 @@ def api_fare_preview():
     return jsonify(compute_fare(rid, frm, to))
 
 
+# ==================== Layer 2: live bus stop tracking ====================
+
+def _bus_state_payload(conn, bus_no):
+    """Assemble the live state for a bus: route, stops, current stop, onboard count."""
+    onboard = conn.execute("SELECT COUNT(*) c FROM active_rides WHERE bus_no=?", (bus_no,)).fetchone()["c"]
+    st = conn.execute("SELECT route_id, current_seq, updated_at FROM bus_state WHERE bus_no=?",
+                      (bus_no,)).fetchone()
+    if not st or st["route_id"] is None:
+        return {"bus_no": bus_no, "route_id": None, "route_name": None,
+                "current_seq": 0, "current_stop": None, "stops": [], "updated_at": None,
+                "onboard": onboard}
+    route = conn.execute("SELECT name FROM routes WHERE route_id=?", (st["route_id"],)).fetchone()
+    stops = conn.execute("SELECT seq, name FROM stops WHERE route_id=? ORDER BY seq",
+                         (st["route_id"],)).fetchall()
+    cur_seq = st["current_seq"] or 0
+    cur_name = next((s["name"] for s in stops if s["seq"] == cur_seq), None)
+    return {
+        "bus_no": bus_no,
+        "route_id": st["route_id"],
+        "route_name": route["name"] if route else None,
+        "current_seq": cur_seq,
+        "current_stop": cur_name,
+        "updated_at": st["updated_at"],
+        "stops": [dict(s) for s in stops],
+        "onboard": onboard,
+    }
+
+
+@app.route("/api/operator/bus-state")
+def api_operator_bus_state():
+    bus_no = request.args.get("bus", BUS)
+    conn = db()
+    payload = _bus_state_payload(conn, bus_no)
+    conn.close()
+    return jsonify(payload)
+
+
+@app.route("/api/operator/set-route", methods=["POST"])
+def api_operator_set_route():
+    """Operator assigns a route to their bus at the start of a shift."""
+    d = request.json or {}
+    bus_no = (d.get("bus") or BUS).strip()
+    route_id = d.get("route_id")
+    conn = db()
+    if route_id is not None and not conn.execute("SELECT 1 FROM routes WHERE route_id=?", (route_id,)).fetchone():
+        conn.close()
+        return jsonify({"error": "route not found"}), 404
+    conn.execute("""INSERT INTO bus_state (bus_no, route_id, current_seq, updated_at)
+                    VALUES (?,?,0,?)
+                    ON CONFLICT(bus_no) DO UPDATE SET route_id=excluded.route_id,
+                        current_seq=0, updated_at=excluded.updated_at""",
+                 (bus_no, route_id, now_iso()))
+    conn.commit()
+    payload = _bus_state_payload(conn, bus_no)
+    conn.close()
+    return jsonify(payload)
+
+
+@app.route("/api/operator/set-stop", methods=["POST"])
+def api_operator_set_stop():
+    """Operator advances or jumps to a stop.
+       Body: {"bus":"NP-2847", "seq": 2}  OR  {"bus":"NP-2847", "advance": true}"""
+    d = request.json or {}
+    bus_no = (d.get("bus") or BUS).strip()
+    conn = db()
+    st = conn.execute("SELECT route_id, current_seq FROM bus_state WHERE bus_no=?", (bus_no,)).fetchone()
+    if not st or st["route_id"] is None:
+        conn.close()
+        return jsonify({"error": "no route assigned"}), 400
+
+    stops = conn.execute("SELECT seq FROM stops WHERE route_id=? ORDER BY seq", (st["route_id"],)).fetchall()
+    max_seq = stops[-1]["seq"] if stops else 0
+
+    if d.get("advance"):
+        new_seq = min((st["current_seq"] or 0) + 1, max_seq)
+    else:
+        try:
+            new_seq = int(d.get("seq", st["current_seq"] or 0))
+        except (TypeError, ValueError):
+            new_seq = st["current_seq"] or 0
+        new_seq = max(0, min(new_seq, max_seq))
+
+    conn.execute("UPDATE bus_state SET current_seq=?, updated_at=? WHERE bus_no=?",
+                 (new_seq, now_iso(), bus_no))
+    conn.commit()
+    payload = _bus_state_payload(conn, bus_no)
+    conn.close()
+    return jsonify(payload)
+
+
+@app.route("/api/operator/end-route", methods=["POST"])
+def api_operator_end_route():
+    """Operator ends the current route at any time -> clears the assignment."""
+    d = request.json or {}
+    bus_no = (d.get("bus") or BUS).strip()
+    conn = db()
+    conn.execute("UPDATE bus_state SET route_id=NULL, current_seq=0, updated_at=? WHERE bus_no=?",
+                 (now_iso(), bus_no))
+    conn.commit()
+    payload = _bus_state_payload(conn, bus_no)
+    conn.close()
+    return jsonify(payload)
+
+
+@app.route("/api/operator/<int:driver_id>/profile", methods=["GET", "POST"])
+def api_operator_profile(driver_id):
+    conn = db()
+    if request.method == "POST":
+        d = request.json or {}
+        name = (d.get("name") or "").strip()
+        new_pin = (d.get("new_pin") or "").strip()
+        if not name:
+            conn.close()
+            return jsonify({"ok": False, "error": "Name required"}), 400
+        if not conn.execute("SELECT 1 FROM drivers WHERE id=?", (driver_id,)).fetchone():
+            conn.close()
+            return jsonify({"ok": False, "error": "Operator not found"}), 404
+        if new_pin:
+            conn.execute("UPDATE drivers SET name=?, pin=? WHERE id=?", (name, new_pin, driver_id))
+        else:
+            conn.execute("UPDATE drivers SET name=? WHERE id=?", (name, driver_id))
+        conn.commit()
+        conn.close()
+        return jsonify({"ok": True, "name": name})
+    drv = conn.execute("SELECT id, name FROM drivers WHERE id=?", (driver_id,)).fetchone()
+    conn.close()
+    if not drv:
+        return jsonify({"error": "not found"}), 404
+    return jsonify(dict(drv))
+
+
+@app.route("/api/operator/ride-code/<code>")
+def api_lookup_ride_code(code):
+    """Operator enters a ride code -> see the unsettled ride's details."""
+    conn = db()
+    r = conn.execute("""SELECT r.*, u.name FROM rides r LEFT JOIN users u ON r.uid=u.uid
+                        WHERE r.ride_code=?""", (_norm_ride_code(code),)).fetchone()
+    conn.close()
+    if not r:
+        return jsonify({"error": "code not found"}), 404
+    d = dict(r)
+    return jsonify({
+        "ride_code": d["ride_code"], "passenger": d["name"], "uid": d["uid"],
+        "board_stop": d["board_stop"], "exit_stop": d["exit_stop"],
+        "fare": d["fare"], "paid_balance": d["paid_balance"], "shortfall": d["shortfall"],
+        "settled": bool(d["settled"]), "exited_at": d["exited_at"],
+    })
+
+
+def _settle_ride_by_master(code, master_uid):
+    """Core settlement: mark a shortfall ride paid via the operator's master card.
+       Returns a dict. Used by both the manual endpoint and the master-tap flow."""
+    code = _norm_ride_code(code)
+    master_uid = (master_uid or "").strip().upper()
+    with db_lock:
+        conn = db(); cur = conn.cursor()
+        ride = cur.execute("SELECT * FROM rides WHERE ride_code=?", (code,)).fetchone()
+        if not ride:
+            conn.close(); return {"ok": False, "error": "code not found"}
+        if ride["settled"]:
+            conn.close(); return {"ok": False, "error": "already settled", "settled": True}
+        master = cur.execute("SELECT driver_id FROM users WHERE uid=? AND card_type='master'",
+                             (master_uid,)).fetchone()
+        if not master:
+            conn.close(); return {"ok": False, "error": "not a master card"}
+        driver_id = master["driver_id"]
+        cur.execute("UPDATE rides SET settled=1, settled_by=?, settled_at=? WHERE ride_code=?",
+                    (driver_id, now_iso(), code))
+        # record the cash collection ONLY now (real transaction, the shortfall amount)
+        cur.execute("""INSERT INTO transactions (uid,trip_id,amount,balance_after,status,timestamp,bus_no)
+                       VALUES (?,?,?,?,?,?,?)""",
+                    (ride["uid"], None, ride["shortfall"], 0, "CASH", now_iso(), ride["bus_no"]))
+        conn.commit(); conn.close()
+    return {"ok": True, "ride_code": code, "shortfall": ride["shortfall"],
+            "passenger": ride["uid"], "settled_by": driver_id}
+
+
+@app.route("/api/operator/settle-arm", methods=["POST"])
+def api_settle_arm():
+    """Operator looked up a code -> arm settlement so the next master tap settles it."""
+    d = request.json or {}
+    code = _norm_ride_code(d.get("ride_code") or "")
+    settle_mode["active"] = True
+    settle_mode["ride_code"] = code
+    settle_mode["master_uid"] = None
+    settle_mode["result"] = None
+    return jsonify({"armed": True, "ride_code": code})
+
+
+@app.route("/api/operator/settle-cancel", methods=["POST"])
+def api_settle_cancel():
+    settle_mode["active"] = False
+    settle_mode["ride_code"] = None
+    settle_mode["result"] = None
+    return jsonify({"armed": False})
+
+
+@app.route("/api/operator/settle-poll")
+def api_settle_poll():
+    """Dashboard polls: did a master tap settle the armed code yet?"""
+    if settle_mode["result"]:
+        res = settle_mode["result"]
+        settle_mode["result"] = None
+        return jsonify({"done": True, "master_uid": settle_mode["master_uid"], **res})
+    return jsonify({"done": False, "armed": settle_mode["active"]})
+
+
+@app.route("/api/operator/settle-ride", methods=["POST"])
+def api_settle_ride():
+    """Manual settlement (typed master UID) — fallback if not tapping."""
+    d = request.json or {}
+    res = _settle_ride_by_master(d.get("ride_code") or "", d.get("master_uid") or "")
+    if res.get("ok"):
+        return jsonify(res)
+    err = res.get("error", "failed")
+    code = 409 if res.get("settled") else (404 if err == "code not found" else 400)
+    return jsonify({"error": err}), code
+
+
+@app.route("/api/operator/settlements")
+def api_operator_settlements():
+    """Recent unsettled + settled shortfall rides for the operator dashboard."""
+    conn = db()
+    rows = conn.execute("""SELECT r.ride_code, r.uid, u.name, r.board_stop, r.exit_stop,
+                                  r.fare, r.paid_balance, r.shortfall, r.settled, r.exited_at
+                           FROM rides r LEFT JOIN users u ON r.uid=u.uid
+                           WHERE r.shortfall > 0
+                           ORDER BY r.id DESC LIMIT 200""").fetchall()
+    conn.close()
+    return jsonify(settlements=[dict(x) for x in rows])
+
+
 # ==================== Start ====================
 
 if __name__ == "__main__":

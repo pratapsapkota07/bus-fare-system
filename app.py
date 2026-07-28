@@ -1292,6 +1292,122 @@ def api_operator_settlements():
     return jsonify(settlements=[dict(x) for x in rows])
 
 
+def _build_report_pdf(title, subtitle, columns, rows, totals_line=None):
+    """Generate a clean tabular PDF report; returns bytes."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib import colors
+    from reportlab.lib.units import mm
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, topMargin=18*mm, bottomMargin=16*mm,
+                            leftMargin=15*mm, rightMargin=15*mm)
+    styles = getSampleStyleSheet()
+    accent = colors.HexColor("#4F7DF3")
+    h = ParagraphStyle("h", parent=styles["Title"], fontSize=18, textColor=colors.HexColor("#1F2A44"), spaceAfter=2)
+    sub = ParagraphStyle("sub", parent=styles["Normal"], fontSize=10, textColor=colors.HexColor("#62708A"), spaceAfter=12)
+    story = [Paragraph(title, h), Paragraph(subtitle, sub), Spacer(1, 4)]
+
+    data = [columns] + rows
+    tbl = Table(data, repeatRows=1)
+    tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0,0), (-1,0), accent),
+        ("TEXTCOLOR", (0,0), (-1,0), colors.white),
+        ("FONTNAME", (0,0), (-1,0), "Helvetica-Bold"),
+        ("FONTSIZE", (0,0), (-1,0), 9),
+        ("FONTSIZE", (0,1), (-1,-1), 8.5),
+        ("ROWBACKGROUNDS", (0,1), (-1,-1), [colors.white, colors.HexColor("#EEF3FB")]),
+        ("TEXTCOLOR", (0,1), (-1,-1), colors.HexColor("#1F2A44")),
+        ("GRID", (0,0), (-1,-1), 0.4, colors.HexColor("#D3DEEE")),
+        ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
+        ("TOPPADDING", (0,0), (-1,-1), 6),
+        ("BOTTOMPADDING", (0,0), (-1,-1), 6),
+        ("LEFTPADDING", (0,0), (-1,-1), 7),
+    ]))
+    story.append(tbl)
+    if totals_line:
+        story.append(Spacer(1, 10))
+        tot = ParagraphStyle("tot", parent=styles["Normal"], fontSize=11,
+                             textColor=colors.HexColor("#1F2A44"), fontName="Helvetica-Bold")
+        story.append(Paragraph(totals_line, tot))
+    story.append(Spacer(1, 16))
+    ft = ParagraphStyle("ft", parent=styles["Normal"], fontSize=8, textColor=colors.HexColor("#93A1B8"))
+    story.append(Paragraph(f"Generated {datetime.now().strftime('%Y-%m-%d %H:%M')} · TransitOS · Bus {BUS}", ft))
+    doc.build(story)
+    buf.seek(0)
+    return buf.read()
+
+
+def _fmt_ts(ts):
+    try:
+        return datetime.fromisoformat(str(ts).replace(" ", "T")).strftime("%Y-%m-%d %H:%M")
+    except Exception:
+        return str(ts or "-")
+
+
+@app.route("/api/operator/taps.pdf")
+def api_taps_pdf():
+    date = request.args.get("date", "").strip()
+    conn = db()
+    q = """SELECT t.timestamp, COALESCE(u.name,'-') name, t.amount, t.status, t.uid
+           FROM transactions t LEFT JOIN users u ON t.uid=u.uid WHERE t.bus_no=?"""
+    args = [BUS]
+    if date:
+        q += " AND t.timestamp LIKE ?"; args.append(date + "%")
+    q += " ORDER BY t.id DESC"
+    taps = conn.execute(q, args).fetchall()
+    label = {"OK": "Card fare", "CASH": "Cash", "PARTIAL": "Partial",
+             "LOW": "Low balance", "DENIED": "Denied", "BLOCKED": "Blocked"}
+    rows, total = [], 0
+    for t in taps:
+        ride = conn.execute("""SELECT board_stop, exit_stop FROM rides
+                               WHERE uid=? AND bus_no=? AND exited_at<=?
+                               ORDER BY id DESC LIMIT 1""", (t["uid"], BUS, t["timestamp"])).fetchone()
+        route = f"{ride['board_stop']} -> {ride['exit_stop']}" if ride and ride["board_stop"] else "-"
+        amt = t["amount"] if t["status"] in ("OK", "CASH", "PARTIAL") else 0
+        total += amt
+        rows.append([_fmt_ts(t["timestamp"]), t["name"], route,
+                     label.get(t["status"], t["status"]), f"Rs {amt}"])
+    conn.close()
+    subtitle = f"Bus {BUS} · {'Date: ' + date if date else 'All records'} · {len(rows)} taps"
+    pdf = _build_report_pdf("Travel History Report", subtitle,
+                            ["Date & Time", "Passenger", "Route (board -> exit)", "Type", "Amount"],
+                            rows, f"Total collected: Rs {total}")
+    fname = f"taps_{date or 'all'}.pdf"
+    return Response(pdf, mimetype="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
+@app.route("/api/operator/settlements.pdf")
+def api_settlements_pdf():
+    date = request.args.get("date", "").strip()
+    conn = db()
+    q = """SELECT r.exited_at, r.ride_code, COALESCE(u.name,'-') name, r.board_stop, r.exit_stop,
+                  r.fare, r.paid_balance, r.shortfall, r.settled
+           FROM rides r LEFT JOIN users u ON r.uid=u.uid WHERE r.shortfall>0"""
+    args = []
+    if date:
+        q += " AND r.exited_at LIKE ?"; args.append(date + "%")
+    q += " ORDER BY r.id DESC"
+    rs = conn.execute(q, args).fetchall()
+    conn.close()
+    rows, total = [], 0
+    for s in rs:
+        total += s["shortfall"] if s["settled"] else 0
+        rows.append([_fmt_ts(s["exited_at"]), s["ride_code"], s["name"],
+                     f"{s['board_stop']} -> {s['exit_stop']}",
+                     f"Rs {s['fare']}", f"Rs {s['shortfall']}",
+                     "Settled" if s["settled"] else "Pending"])
+    subtitle = f"Bus {BUS} · {'Date: ' + date if date else 'All records'} · {len(rows)} settlements"
+    pdf = _build_report_pdf("Cash Settlements Report", subtitle,
+                            ["Date & Time", "Ride Code", "Passenger", "Route", "Fare", "Cash", "Status"],
+                            rows, f"Total cash settled: Rs {total}")
+    fname = f"settlements_{date or 'all'}.pdf"
+    return Response(pdf, mimetype="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
 # ==================== Start ====================
 
 if __name__ == "__main__":

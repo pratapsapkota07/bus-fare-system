@@ -1408,6 +1408,64 @@ def api_settlements_pdf():
                     headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
 
+@app.route("/api/passenger/<uid>/bus-state")
+def api_passenger_bus_state(uid):
+    """Passenger reads the live position of the bus they're on (default bus for demo)."""
+    bus_no = request.args.get("bus", BUS)
+    conn = db()
+    payload = _bus_state_payload(conn, bus_no)
+    conn.close()
+    return jsonify(payload)
+
+
+@app.route("/api/passenger/<uid>/live-view")
+def api_passenger_live_view(uid):
+    """One section, two states:
+       - on_board: passenger has an active ride -> focused tracker of THEIR bus,
+         with their boarding stop marked.
+       - off_board: no active ride -> list of ALL routes, each showing whether a
+         bus is live on it and where."""
+    uid = uid.strip().upper()
+    conn = db()
+    ride = conn.execute("SELECT bus_no, route_id, board_seq, board_stop FROM active_rides WHERE uid=?",
+                        (uid,)).fetchone()
+
+    if ride:
+        # ON BOARD -> focused tracker of their bus
+        payload = _bus_state_payload(conn, ride["bus_no"])
+        payload["on_board"] = True
+        payload["board_seq"] = ride["board_seq"]
+        payload["board_stop"] = ride["board_stop"]
+        conn.close()
+        return jsonify(payload)
+
+    # OFF BOARD -> all routes, each with live/empty status
+    routes = conn.execute("SELECT route_id, name, bus_no FROM routes ORDER BY route_id").fetchall()
+    out = []
+    for r in routes:
+        # a route is "live" if a bus_state row references it with a position
+        st = conn.execute("""SELECT bus_no, current_seq, updated_at FROM bus_state
+                             WHERE route_id=?""", (r["route_id"],)).fetchone()
+        stops = conn.execute("SELECT seq, name FROM stops WHERE route_id=? ORDER BY seq",
+                             (r["route_id"],)).fetchall()
+        entry = {
+            "route_id": r["route_id"], "route_name": r["name"],
+            "assigned_bus": r["bus_no"],
+            "stops": [dict(s) for s in stops],
+            "live": bool(st),
+        }
+        if st:
+            cur_name = next((s["name"] for s in stops if s["seq"] == (st["current_seq"] or 0)), None)
+            onboard = conn.execute("SELECT COUNT(*) c FROM active_rides WHERE bus_no=?",
+                                   (st["bus_no"],)).fetchone()["c"]
+            entry.update({"bus_no": st["bus_no"], "current_seq": st["current_seq"] or 0,
+                          "current_stop": cur_name, "updated_at": st["updated_at"],
+                          "onboard": onboard})
+        out.append(entry)
+    conn.close()
+    return jsonify({"on_board": False, "routes": out})
+
+
 # ==================== Start ====================
 
 if __name__ == "__main__":

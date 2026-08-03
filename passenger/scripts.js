@@ -263,3 +263,161 @@ if (rechargeReportBtn) rechargeReportBtn.addEventListener("click", () => {
 document.getElementById("logout-btn").addEventListener("click", () => {
   location.href = "/login/passenger";
 });
+
+// ==========================================================
+//  Edit Profile
+// ==========================================================
+const profileOverlay = document.getElementById("profile-overlay");
+document.getElementById("edit-profile-btn").addEventListener("click", () => {
+  document.getElementById("profile-name").value = document.getElementById("p-name").textContent;
+  document.getElementById("profile-pin").value = "";
+  document.getElementById("profile-info").textContent = "Card: " + uid;
+  document.getElementById("profile-error").textContent = "";
+  profileOverlay.classList.add("open");
+});
+document.getElementById("profile-cancel-btn").addEventListener("click", () => {
+  profileOverlay.classList.remove("open");
+});
+document.getElementById("profile-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = document.getElementById("profile-name").value.trim();
+  const new_pin = document.getElementById("profile-pin").value.trim();
+  const err = document.getElementById("profile-error");
+  if (!name) { err.textContent = "Name cannot be empty"; return; }
+  try {
+    const res = await fetch(`/api/passenger/${uid}/profile`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({name, new_pin})
+    });
+    const data = await res.json();
+    if (res.ok && data.ok) {
+      profileOverlay.classList.remove("open");
+      loadDashboard();
+    } else {
+      err.textContent = data.error || "Update failed";
+    }
+  } catch (e2) {
+    err.textContent = "Server error — try again";
+  }
+});
+
+// ==========================================================
+//  Cash Due — unsettled shortfall rides (show code to operator)
+// ==========================================================
+function renderCashDue(rides) {
+  const panel = document.getElementById("cashdue-panel");
+  const body  = document.getElementById("cashdue-body");
+  const due = rides.filter(r => r.shortfall > 0 && !r.settled && r.ride_code);
+  if (!due.length) { panel.style.display = "none"; return; }
+  panel.style.display = "block";
+  body.innerHTML = due.map(r => `
+    <div class="cashdue-item">
+      <div class="cashdue-code">${r.ride_code}</div>
+      <div class="cashdue-info">
+        <p class="cashdue-route">${r.board_stop} → ${r.exit_stop}</p>
+        <p class="cashdue-amt">Pay <b>Rs ${r.shortfall}</b> cash to the operator</p>
+      </div>
+      <span class="cashdue-badge">Unpaid</span>
+    </div>`).join("");
+}
+
+// ==========================================================
+//  Live section: all routes (off board) OR route tracker (on board)
+// ==========================================================
+function stopLineHTML(stops, currentSeq, boardSeq){
+  return stops.map(st => {
+    let cls = st.seq === currentSeq ? "pax-stop current"
+            : st.seq <  currentSeq ? "pax-stop passed" : "pax-stop";
+    const board = (boardSeq != null && st.seq === boardSeq) ? '<span class="board-tag">You boarded</span>' : '';
+    return `<div class="${cls}"><span class="pdot"></span><span class="pname">${st.name}</span>${board}</div>`;
+  }).join('<div class="pax-conn"></div>');
+}
+
+// keep the current stop centered in its horizontal scroller (so the bus
+// appears to "move" on narrow/mobile screens as the operator advances stops)
+let _lastCenterKey = "";
+function centerCurrentStop(container, animate){
+  if(!container) return;
+  const dot = container.querySelector(".pax-stop.current");
+  if(!dot) return;
+  const target = dot.offsetLeft - (container.clientWidth / 2) + (dot.clientWidth / 2);
+  container.scrollTo({ left: Math.max(0, target), behavior: animate ? "smooth" : "auto" });
+}
+function centerAllStopLines(root, changed){
+  (root || document).querySelectorAll(".pax-stop-line").forEach(c => centerCurrentStop(c, changed));
+}
+
+async function loadLiveView() {
+  const title = document.getElementById("live-title");
+  const body  = document.getElementById("live-body");
+  const upd   = document.getElementById("live-updated");
+  try {
+    const d = await (await fetch(`/api/passenger/${uid}/live-view`)).json();
+
+    if (d.on_board) {
+      // ----- ON BOARD: focused tracker of their bus -----
+      title.textContent = "Your Bus";
+      upd.textContent = d.updated_at ? "Updated " + fmt(d.updated_at) : "";
+      const onboard = d.onboard != null ? d.onboard : 0;
+      body.innerHTML = `
+        <div class="live-hero">
+          <div class="live-hero-main">
+            <p class="bus-at">Bus <b>${d.bus_no}</b> · ${d.route_name || ""}</p>
+            <p class="bus-current">Now at: <b>${d.current_stop || "—"}</b></p>
+          </div>
+          <div class="onboard-box">
+            <span class="onboard-num">${onboard}</span>
+            <span class="onboard-lbl">on board</span>
+          </div>
+        </div>
+        <div class="pax-stop-line">${stopLineHTML(d.stops || [], d.current_seq, d.board_seq)}</div>`;
+      const key = "on:" + d.bus_no + ":" + d.current_seq;
+      const changed = key !== _lastCenterKey; _lastCenterKey = key;
+      requestAnimationFrame(() => centerAllStopLines(body, changed));
+      return;
+    }
+
+    // ----- OFF BOARD: all routes, live or empty -----
+    title.textContent = "Live Bus Locations";
+    upd.textContent = "";
+    const routes = d.routes || [];
+    if (!routes.length) {
+      body.innerHTML = '<p class="dim" style="text-align:center;padding:10px 0">No routes yet. Ask the admin to add routes.</p>';
+      return;
+    }
+    body.innerHTML = routes.map(r => {
+      if (r.live) {
+        const onboard = r.onboard != null ? r.onboard : 0;
+        return `<div class="route-live">
+          <div class="route-live-head">
+            <span class="route-name">${r.route_name}</span>
+            <span class="route-tags">
+              <span class="route-badge onboard">${onboard} on board</span>
+              <span class="route-badge live">${r.bus_no} • live</span>
+            </span>
+          </div>
+          <p class="bus-current sm">Now at: <b>${r.current_stop || "—"}</b></p>
+          <div class="pax-stop-line">${stopLineHTML(r.stops || [], r.current_seq, null)}</div>
+        </div>`;
+      }
+      return `<div class="route-live empty">
+        <div class="route-live-head">
+          <span class="route-name">${r.route_name}</span>
+          <span class="route-badge">no bus running</span>
+        </div>
+      </div>`;
+    }).join("");
+    const key = "off:" + routes.map(r => r.live ? r.route_id + "-" + r.current_seq : "").join(",");
+    const changed = key !== _lastCenterKey; _lastCenterKey = key;
+    requestAnimationFrame(() => centerAllStopLines(body, changed));
+  } catch (e) { /* server offline */ }
+}
+
+// ==========================================================
+//  Initial load + live refresh
+// ==========================================================
+loadDashboard();
+loadLiveView();
+setInterval(loadDashboard, 3000);
+setInterval(loadLiveView, 3000);

@@ -439,3 +439,216 @@ html, body {
 .pax-stop.current .pdot { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-dim); }
 .pax-stop.current .pname { color: var(--accent); font-weight: 700; }
 .pax-conn { flex: 1; height: 2px; background: var(--line); min-width: 16px; }
+
+/* ============================================================
+   LIVE SECTION — restyled to be more attractive
+   ============================================================ */
+
+/* the live panel gets a subtle gradient header accent */
+#live-panel .panel-head {
+  background: linear-gradient(135deg, var(--accent-dim), var(--surface));
+}
+#live-panel .panel-title {
+  display: flex; align-items: center; gap: 8px;
+}
+#live-panel .panel-title::before {
+  content: "";
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-dim);
+  animation: livePulse 1.6s ease-in-out infinite;
+}
+@keyframes livePulse {
+  0%, 100% { box-shadow: 0 0 0 3px var(--accent-dim); opacity: 1; }
+  50%      { box-shadow: 0 0 0 7px rgba(79,125,243,0.10); opacity: .75; }
+}
+
+/* ON BOARD: focused "your bus" hero */
+.bus-at {
+  font-size: 13px; color: var(--text-dim); margin: 0 0 4px;
+  text-transform: uppercase; letter-spacing: .05em; font-weight: 600;
+}
+.bus-current {
+  font-size: 20px; margin: 0 0 16px; font-weight: 600;
+}
+.bus-current b { color: var(--accent); }
+
+/* the stop line — nicer connectors + rings */
+.pax-stop-line {
+  display: flex; align-items: flex-start; flex-wrap: nowrap;
+  overflow-x: auto; padding: 8px 2px 4px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+.pax-stop-line::-webkit-scrollbar { height: 5px; }
+.pax-stop-line::-webkit-scrollbar-thumb { background: var(--surface-alt); border-radius: 3px; }
+.pax-stop { min-width: 68px; }
+.pax-stop .pdot {
+  width: 14px; height: 14px; transition: all .3s ease;
+}
+.pax-stop.current .pdot {
+  box-shadow: 0 0 0 5px var(--accent-dim);
+  animation: dotPulse 1.6s ease-in-out infinite;
+}
+@keyframes dotPulse {
+  0%,100% { box-shadow: 0 0 0 4px var(--accent-dim); }
+  50%     { box-shadow: 0 0 0 8px rgba(79,125,243,0.12); }
+}
+.pax-conn { min-width: 22px; height: 3px; border-radius: 2px; margin-top: 5px; }
+.pax-stop.passed + .pax-conn,
+.pax-conn.passed { background: var(--accent-dim); }
+
+/* OFF BOARD: route cards as real cards, not flat rows */
+#live-body .route-live {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  background: var(--surface);
+  transition: box-shadow .2s ease, transform .2s ease;
+}
+#live-body .route-live:last-child { margin-bottom: 0; }
+#live-body .route-live:not(.empty) {
+  background: linear-gradient(135deg, rgba(79,125,243,0.05), var(--surface));
+  border-color: rgba(79,125,243,0.20);
+}
+#live-body .route-live:not(.empty):hover {
+  box-shadow: 0 6px 18px rgba(40,60,90,0.08);
+}
+.route-badge.live {
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.route-badge.live::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--accent); animation: livePulse 1.6s ease-in-out infinite;
+}
+.route-live.empty .route-badge {
+  background: var(--surface-alt); color: var(--text-dim);
+}
+
+/* CASH DUE — make the code pop more */
+#cashdue-panel .panel-head {
+  background: linear-gradient(135deg, var(--danger-dim), var(--surface));
+}
+.cashdue-code {
+  box-shadow: 0 4px 14px rgba(79,125,243,0.18);
+}
+
+/* ============================================================
+   MOBILE — passenger dashboard
+   ============================================================ */
+@media (max-width: 640px) {
+  .page { padding: 14px; }
+  .shell { gap: 16px; }
+
+  /* header stacks, actions go full row */
+  .top-row { flex-direction: column; align-items: stretch; }
+  .top-actions { margin-left: 0; width: 100%; }
+  .top-actions .badge { margin-right: auto; }
+  .h1 { font-size: 22px; }
+
+  /* RFID card: stack the two halves, left-align everything */
+  .rfid { flex-direction: column; align-items: stretch; gap: 16px; }
+  .rfid-right { text-align: left; align-items: stretch; }
+  .rfid-actions { justify-content: stretch; }
+  .rfid-actions .btn, .rfid-actions .btn-danger { flex: 1; text-align: center; }
+  .bal-val { font-size: 34px; }
+
+  /* stat cards: 3 across is too tight -> 1 per row reads better on small screens */
+  .card-grid { grid-template-columns: 1fr 1fr; }
+  .rfid { grid-column: 1 / -1; }
+
+  /* panel headers: title on its own line, controls wrap below */
+  .panel-head { flex-direction: column; align-items: stretch; gap: 12px; }
+  .panel-actions { margin-left: 0; width: 100%; }
+  .panel-actions .filter-group { flex: 1; }
+  .filter-btn { flex: 1; text-align: center; }
+  .date-filter { width: 100%; }
+
+  /* transaction rows a touch tighter */
+  .tx-row { padding: 12px 14px; }
+
+  /* cash due: code above the info, full width, big */
+  .cashdue-item { flex-direction: column; align-items: stretch; gap: 10px; }
+  .cashdue-code { text-align: center; font-size: 28px; }
+  .cashdue-badge { align-self: flex-start; }
+
+  /* modals fill more of the screen */
+  .modal { max-width: 100%; }
+  .modal-actions { flex-direction: column-reverse; }
+  .modal-actions .btn,
+  .modal-actions .btn-ghost,
+  .modal-actions .btn-danger { width: 100%; }
+}
+
+/* very small phones */
+@media (max-width: 380px) {
+  .card-grid { grid-template-columns: 1fr; }
+  .bal-val { font-size: 30px; }
+  .pax-stop { min-width: 60px; }
+}
+
+/* ============================================================
+   REFINEMENT — consistency with operator dashboard
+   ============================================================ */
+
+/* stat cards -> icon-tile KPI treatment */
+.stat-card{display:flex;align-items:center;gap:14px;transition:box-shadow .2s;}
+.stat-card:hover{box-shadow:0 6px 18px rgba(40,60,90,.07);}
+.stat-ico{width:42px;height:42px;flex:none;border-radius:12px;background:var(--accent-dim);
+  color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;}
+.stat-card .stat-lbl{margin:0;}
+.stat-card .stat-val{margin:2px 0 0;}
+
+/* ON BOARD hero: "Now at" + live onboard count side by side */
+.live-hero{display:flex;gap:14px;align-items:stretch;margin-bottom:16px;flex-wrap:wrap;}
+.live-hero-main{flex:1;min-width:200px;background:linear-gradient(135deg,var(--accent-dim),var(--surface));
+  border:1px solid rgba(79,125,243,.18);border-radius:14px;padding:16px 18px;
+  display:flex;flex-direction:column;justify-content:center;gap:4px;position:relative;overflow:hidden;}
+.live-hero-main::after{content:"";position:absolute;right:-30px;top:-30px;width:110px;height:110px;
+  background:radial-gradient(circle,rgba(79,125,243,.10),transparent 70%);pointer-events:none;}
+.live-hero-main .bus-at{margin:0;}
+.live-hero-main .bus-current{margin:0;}
+.onboard-box{flex:none;width:112px;background:linear-gradient(160deg,var(--surface),var(--accent-dim));
+  border:1px solid rgba(79,125,243,.20);border-radius:14px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:2px;padding:12px;}
+.onboard-num{font-size:38px;font-weight:800;color:var(--accent);line-height:1;}
+.onboard-lbl{font-size:11px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.05em;font-weight:600;}
+
+/* off-board route: tags cluster (onboard + live) */
+.route-tags{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+.route-badge.onboard{background:var(--surface-alt);color:var(--text-dim);}
+
+/* ============================================================
+   RESPONSIVE — perfected for phone + large display
+   ============================================================ */
+
+/* large displays: don't let stats stretch too wide */
+@media (min-width: 900px){
+  .card-grid{grid-template-columns:1.6fr 1fr 1fr 1fr;}
+}
+
+@media (max-width: 640px){
+  .live-hero{flex-direction:column;}
+  .onboard-box{width:100%;flex-direction:row;gap:10px;padding:12px 16px;}
+  .onboard-num{font-size:30px;}
+  .route-live-head{gap:8px;}
+  .route-tags{width:100%;}
+}
+
+/* ============================================================
+   WORKSPACE — travel history + recharge history side by side
+   (matches the operator dashboard's two-column organisation)
+   ============================================================ */
+.workspace{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:clamp(16px,3vw,28px);
+  align-items:start;
+}
+.workspace > .panel{min-width:0;}   /* let long rows shrink instead of overflowing */
+
+/* stack to one column on tablets and phones */
+@media (max-width: 900px){
+  .workspace{grid-template-columns:1fr;}
+}

@@ -210,3 +210,105 @@ $("save-passenger-btn").addEventListener("click", async ()=>{
 function closeModals(){ document.querySelectorAll(".modal").forEach(m=>m.classList.remove("open")); $("modal-backdrop").classList.remove("open"); }
 document.querySelectorAll("[data-modal]").forEach(b=>b.addEventListener("click", closeModals));
 $("modal-backdrop").addEventListener("click", closeModals);
+
+// ==========================================================
+//  ROUTES & FARES  (Layer 1)
+// ==========================================================
+let routes=[], selectedRoute=null;
+
+async function loadSettings(){
+  const s=await (await fetch("/api/admin/fare-settings")).json();
+  $("s-fuel").value=s.fuel_price; $("s-eff").value=s.efficiency; $("s-margin").value=s.margin;
+  $("s-pax").value=s.avg_passengers; $("s-base").value=s.base_fare; $("s-minseg").value=s.min_segment;
+  $("rate-badge").textContent="Rs "+s.rate_per_km+"/km";
+}
+$("save-settings").addEventListener("click", async ()=>{
+  const body={fuel_price:$("s-fuel").value,efficiency:$("s-eff").value,margin:$("s-margin").value,
+    avg_passengers:$("s-pax").value,base_fare:$("s-base").value,min_segment:$("s-minseg").value};
+  const s=await (await fetch("/api/admin/fare-settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})).json();
+  $("rate-badge").textContent="Rs "+s.rate_per_km+"/km"; toast("Fare engine updated");
+  if(selectedRoute) previewFares();
+});
+
+async function loadRoutes(){
+  routes=(await (await fetch("/api/admin/routes")).json()).routes;
+  $("routes-list").innerHTML = routes.length ? routes.map(r=>`
+    <div class="route-item ${selectedRoute===r.route_id?'active':''}" data-id="${r.route_id}">
+      <div><div class="rn">${r.name}</div><div class="rmeta">${r.bus_no||'—'} · ${r.stops.length} stops</div></div>
+      <button class="btn-ghost btn-sm btn-danger" data-del="${r.route_id}" style="margin-left:auto">Delete</button>
+    </div>`).join("") : '<p class="muted-note">No routes yet. Add one above.</p>';
+}
+$("add-route").addEventListener("click", async ()=>{
+  const name=$("new-route-name").value.trim(), bus=$("new-route-bus").value.trim();
+  if(!name){ toast("Enter a route name"); return; }
+  const r=await (await fetch("/api/admin/routes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,bus_no:bus})})).json();
+  $("new-route-name").value=""; $("new-route-bus").value="";
+  await loadRoutes(); selectRoute(r.route_id); toast("Route added");
+});
+$("routes-list").addEventListener("click", async e=>{
+  const del=e.target.dataset.del;
+  if(del){ e.stopPropagation();
+    if(confirm("Delete this route and its stops?")){
+      await fetch("/api/admin/routes/"+del,{method:"DELETE"});
+      if(selectedRoute==del){ selectedRoute=null; $("stops-editor").innerHTML='<p class="muted-note">Select a route to edit its stops.</p>';
+        $("stops-actions").style.display="none"; $("matrix-panel").style.display="none"; }
+      await loadRoutes(); toast("Route deleted");
+    } return; }
+  const item=e.target.closest(".route-item"); if(item) selectRoute(parseInt(item.dataset.id));
+});
+
+function selectRoute(rid){
+  selectedRoute=rid; const r=routes.find(x=>x.route_id===rid);
+  $("editor-title").textContent="Stops — "+(r?r.name:"");
+  $("stops-actions").style.display="flex"; $("matrix-panel").style.display="none";
+  renderStops(r?r.stops:[]); loadRoutes();
+}
+function stopRowHTML(name="",dist=""){
+  return `<div class="stop-row"><span class="idx"></span>
+    <input class="sname" placeholder="Stop name" value="${String(name).replace(/"/g,'&quot;')}">
+    <input class="sdist" type="number" step="0.1" placeholder="km to next" value="${dist}">
+    <button class="btn-ghost btn-sm" onclick="this.parentElement.remove();reindex()">✕</button></div>`;
+}
+function renderStops(stops){
+  const box=$("stops-editor");
+  box.innerHTML = stops.length ? stops.map(s=>stopRowHTML(s.name,s.dist_to_next||"")).join("") : stopRowHTML();
+  reindex();
+}
+function reindex(){
+  document.querySelectorAll("#stops-editor .stop-row").forEach((row,i,arr)=>{
+    row.querySelector(".idx").textContent=(i+1);
+    const d=row.querySelector(".sdist");
+    if(i===arr.length-1){ d.value=""; d.placeholder="last stop"; d.disabled=true; }
+    else { d.disabled=false; d.placeholder="km to next"; }
+  });
+}
+window.reindex=reindex;
+$("add-stop").addEventListener("click", ()=>{
+  if(!selectedRoute){ toast("Select a route first"); return; }
+  $("stops-editor").insertAdjacentHTML("beforeend", stopRowHTML()); reindex();
+});
+$("save-stops").addEventListener("click", async ()=>{
+  if(!selectedRoute) return;
+  const stops=[...document.querySelectorAll("#stops-editor .stop-row")].map(row=>({
+    name:row.querySelector(".sname").value.trim(),
+    dist_to_next:parseFloat(row.querySelector(".sdist").value)||0
+  })).filter(s=>s.name);
+  if(stops.length<2){ toast("Add at least 2 stops"); return; }
+  await fetch(`/api/admin/routes/${selectedRoute}/stops`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({stops})});
+  await loadRoutes(); toast("Stops saved"); previewFares();
+});
+
+async function previewFares(){
+  if(!selectedRoute) return;
+  const d=await (await fetch(`/api/admin/routes/${selectedRoute}/fare-matrix`)).json();
+  if(!d.stops||d.stops.length<2){ $("matrix-panel").style.display="none"; return; }
+  let html="<tr><th></th>"+d.stops.map(n=>`<th>${n}</th>`).join("")+"</tr>";
+  d.matrix.forEach((row,i)=>{ html+=`<tr><th>${d.stops[i]}</th>`+
+    row.map((v,j)=> i===j?'<td class="diag">–</td>':`<td>${v}</td>`).join("")+"</tr>"; });
+  $("matrix").innerHTML=html; $("matrix-panel").style.display="block";
+}
+$("preview-fares").addEventListener("click", previewFares);
+
+// ---- init ----
+loadAll();
+setInterval(loadAll, 3000);

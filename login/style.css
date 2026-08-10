@@ -265,3 +265,131 @@ footer {
     border-radius: 8px;
     cursor: pointer;
 }
+
+/* LOGIN BUTTON */
+.login-box button[type="button"] {
+    background: #346ade;
+    color: white;
+}
+
+/* BACK BUTTON (second button) */
+.login-box button:last-of-type {
+    background: #1c2430;
+    color: white;
+}
+
+/* ============================================================
+   MOBILE RESPONSIVE
+   ============================================================ */
+
+/* hamburger button hidden on desktop */
+.nav-toggle {
+    display: none;
+    background: transparent;
+    border: none;
+    font-size: 1.6rem;
+    color: #21596c;
+    cursor: pointer;
+}
+
+/* ---- login / signup / reset boxes on phones ---- */
+@media (max-width: 600px) {
+    .login-container {
+        height: auto;
+        min-height: 100vh;
+        padding: 24px 16px;
+        align-items: flex-start;
+    }
+    .login-box {
+        width: 100%;
+        max-width: 420px;
+        padding: 26px 22px;
+        margin-top: 6vh;
+        background: rgba(228, 222, 222, 0.55);
+    }
+    .login-box h2 {
+        font-size: 1.5rem;
+        margin-bottom: 18px;
+    }
+    .login-box input,
+    .login-box button,
+    .forgot {
+        width: 100%;
+        box-sizing: border-box;
+    }
+    .login-box input {
+        padding: 13px;
+        font-size: 16px;   /* stops iOS zoom-on-focus */
+    }
+    .login-box button {
+        padding: 14px;
+        font-size: 16px;
+    }
+}
+
+@media (max-width: 360px) {
+    .login-box { padding: 20px 16px; }
+    .login-box h2 { font-size: 1.35rem; }
+}
+
+#tapStatus { word-break: break-all; }
+.login-box input[readonly] { background: #f4f6f9; color: #333; }
+
+/* ---- landing page nav + hero on phones ---- */
+@media (max-width: 768px) {
+    .nav-toggle { display: block; }
+
+    nav {
+        flex-wrap: wrap;
+        height: auto;
+        padding: 12px clamp(14px, 4vw, 30px);
+    }
+
+    nav ul {
+        display: none;
+        flex-direction: column;
+        width: 100%;
+        gap: 4px;
+        margin-top: 10px;
+    }
+    nav ul.open { display: flex; }
+
+    nav ul li { width: 100%; }
+    nav ul li a {
+        display: block;
+        width: 100%;
+        padding: 12px 14px;
+        border-radius: 10px;
+        font-size: 1.05rem;
+    }
+
+    /* hero: anchor content near the top (fixes the big gap under the nav) */
+    .hero {
+        min-height: auto;          /* no longer force full viewport height */
+        align-items: flex-start;   /* stop centering that caused the gap */
+        padding-top: 90px;         /* clear the fixed nav */
+        padding-bottom: 40px;
+        text-align: center;
+    }
+    .hero-content {
+        max-width: 100%;
+        margin: 0 auto;
+        padding-top: 10px;
+    }
+    .hero-content h1 {
+        font-size: clamp(1.8rem, 8vw, 2.6rem);
+        margin-bottom: 14px;
+    }
+    .buttons {
+        justify-content: center;
+        flex-wrap: wrap;
+    }
+
+    .features, .about { padding: 56px 6%; }
+}
+
+/* very small phones: stack the hero buttons full width */
+@media (max-width: 420px) {
+    .buttons { flex-direction: column; gap: 10px; }
+    .buttons button { width: 100%; }
+}

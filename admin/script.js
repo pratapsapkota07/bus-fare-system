@@ -228,3 +228,140 @@ $("lookup-code-btn").addEventListener("click", lookupCode);
 $("ride-code-input").addEventListener("keydown", e=>{ if(e.key==="Enter") lookupCode(); });
 
 let settlePoll = null;
+
+async function lookupCode(){
+  let entered = $("ride-code-input").value.trim().toUpperCase().replace(/^RIDE-?/,"");
+  const err = $("settle-error");
+  err.textContent = "";
+  $("ride-detail").style.display = "none";
+  $("settle-done").style.display = "none";
+  if(settlePoll){ clearInterval(settlePoll); settlePoll=null; }
+  if(!entered){ err.textContent = "Enter the ride code"; return; }
+  const code = "RIDE-" + entered;
+  try{
+    const res = await fetch(`/api/operator/ride-code/${code}`);
+    if(!res.ok){ err.textContent = "Ride code not found"; return; }
+    const r = await res.json();
+    currentRideCode = r.ride_code;
+    $("rd-passenger").textContent = r.passenger || r.uid;
+    $("rd-route").textContent = `${r.board_stop} → ${r.exit_stop}`;
+    $("rd-fare").textContent = "Rs " + r.fare;
+    $("rd-paid").textContent = "Rs " + r.paid_balance;
+    $("rd-shortfall").textContent = "Rs " + r.shortfall;
+    $("ride-detail").style.display = "block";
+    if(r.settled){
+      $("settle-action").style.display = "none";
+      $("settle-done").style.display = "block";
+    } else {
+      $("settle-action").style.display = "block";
+      $("settle-done").style.display = "none";
+      // ARM settlement: the next master tap on the reader settles this code
+      await fetch("/api/operator/settle-arm",{method:"POST",
+        headers:{"Content-Type":"application/json"},body:JSON.stringify({ride_code:currentRideCode})});
+      // poll to see if the operator tapped the master card
+      settlePoll = setInterval(async ()=>{
+        try{
+          const p = await (await fetch("/api/operator/settle-poll")).json();
+          if(p.done && p.ok){
+            clearInterval(settlePoll); settlePoll=null;
+            settleSuccess();
+          }
+        }catch(e){}
+      }, 1200);
+    }
+  }catch(e){ err.textContent = "Server error — try again"; }
+}
+
+function settleSuccess(){
+  $("settle-action").style.display = "none";
+  $("settle-done").style.display = "block";
+  $("ride-code-input").value = ""; $("master-uid-input").value = "";
+  loadStats(); loadSettlements();
+}
+
+// manual fallback: operator types the master UID instead of tapping
+$("settle-btn").addEventListener("click", async ()=>{
+  const err = $("settle-error"); err.textContent = "";
+  const master_uid = $("master-uid-input").value.trim().toUpperCase();
+  if(!currentRideCode){ err.textContent = "Look up a ride code first"; return; }
+  if(!master_uid){ err.textContent = "Tap your master card, or type its UID"; return; }
+  try{
+    const res = await fetch("/api/operator/settle-ride",{method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({ride_code:currentRideCode, master_uid})});
+    const data = await res.json();
+    if(res.ok && data.ok){
+      if(settlePoll){ clearInterval(settlePoll); settlePoll=null; }
+      settleSuccess();
+    } else {
+      err.textContent = data.error === "not a master card" ? "That isn't a master card"
+        : data.error === "already settled" ? "This ride is already settled"
+        : data.error || "Settlement failed";
+    }
+  }catch(e){ err.textContent = "Server error — try again"; }
+});
+
+// recent shortfall rides (context for the operator)
+let allSettlements = [];
+let settlePage = 1;
+const SETTLE_PER_PAGE = 2;   // keep the panel short so columns end level
+
+async function loadSettlements(){
+  try{
+    const d = await (await fetch("/api/operator/settlements")).json();
+    allSettlements = d.settlements || [];
+    renderSettlements();
+  }catch(e){}
+}
+
+function renderSettlements(){
+  const box = $("settle-list");
+  if(!box) return;
+  const dateVal = $("settle-date") ? $("settle-date").value : "";
+  let list = allSettlements;
+  if(dateVal) list = allSettlements.filter(s => (s.exited_at||"").slice(0,10) === dateVal);
+  if(!list.length){
+    box.innerHTML = '<p class="empty">'+(dateVal?"No settlements on this date.":"No cash settlements yet.")+'</p>';
+    $("settle-pager").innerHTML = ""; return;
+  }
+  const pages = Math.ceil(list.length / SETTLE_PER_PAGE);
+  if(settlePage > pages) settlePage = pages;
+  const slice = list.slice((settlePage-1)*SETTLE_PER_PAGE, settlePage*SETTLE_PER_PAGE);
+  box.innerHTML = slice.map(s=>`
+    <div class="tx-row">
+      <div class="tx-left"><span class="tx-name">${s.name} · ${s.ride_code}</span>
+        <span class="tx-time">${s.board_stop} → ${s.exit_stop} · Rs ${s.shortfall} cash</span></div>
+      <div class="tx-right">
+        <span class="tx-status ${s.settled?'ok':'bad'}">${s.settled?'Settled':'Pending'}</span></div>
+    </div>`).join("");
+  $("settle-pager").innerHTML = pages>1 ? `
+    <button class="pg-btn" ${settlePage<=1?"disabled":""} id="sp-prev">‹</button>
+    <span class="pg-info">${settlePage}/${pages}</span>
+    <button class="pg-btn" ${settlePage>=pages?"disabled":""} id="sp-next">›</button>` : "";
+  const sp=$("sp-prev"), sn=$("sp-next");
+  if(sp) sp.onclick=()=>{ if(settlePage>1){settlePage--;renderSettlements();} };
+  if(sn) sn.onclick=()=>{ if(settlePage<pages){settlePage++;renderSettlements();} };
+}
+
+if($("settle-date")) $("settle-date").addEventListener("change", ()=>{ settlePage=1; renderSettlements(); });
+if($("settle-clear")) $("settle-clear").addEventListener("click", ()=>{ $("settle-date").value=""; settlePage=1; renderSettlements(); });
+if($("settle-download")) $("settle-download").addEventListener("click", ()=>{
+  const d=$("settle-date").value; window.open("/api/operator/settlements.pdf"+(d?"?date="+d:""), "_blank");
+});
+
+// ---------- init + poll ----------
+async function init(){
+  await resolveName();
+  document.getElementById("op-driver").textContent = driverName;
+  document.getElementById("op-driver-id").textContent = driverId ? "ID " + driverId : "";
+  document.getElementById("op-bus").textContent = BUS;
+  await loadRoutes(); await loadState(); loadStats(); loadTaps(); loadSettlements();
+}
+
+// logout -> back to operator login
+document.getElementById("logout-btn").addEventListener("click", () => {
+  location.href = "/login/operator";
+});
+
+init();
+setInterval(()=>{ loadState(); loadStats(); loadTaps(); }, 3000);

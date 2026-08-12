@@ -184,3 +184,99 @@ html, body {
 }
 .amount-stub::before { left: -8px; }
 .amount-stub::after  { right: -8px; }
+
+.amount-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 8px;
+}
+
+.lock-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.amount-value {
+  font-size: clamp(28px, 5vw, 34px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  margin: 0 0 6px;
+}
+
+.amount-note {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin: 0;
+}
+
+.secure-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+/* Pay button loading state */
+.btn.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(79, 125, 243, 0.2);
+  border-top-color: var(--bg);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Receipt view */
+.receipt-panel {
+  animation: rise 0.35s cubic-bezier(.2,.8,.2,1);
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.receipt-body {
+  padding: clamp(20px, 3vw, 28px) clamp(16px, 2.5vw, 22px);
+}
+
+.check-badge {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--accent-dim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 16px;
+}
+
+.check-badge svg {
+  width: 26px;
+  height: 26px;
+}

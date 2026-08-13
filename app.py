@@ -1466,8 +1466,86 @@ def api_passenger_live_view(uid):
     return jsonify({"on_board": False, "routes": out})
 
 
+# ==================== PAGE ROUTES ====================
+
+@app.route("/")
+def landing():
+    return send_from_directory("login", "index.html")
+
+
+@app.route("/login/passenger")
+def login_passenger_page():
+    return send_from_directory("login", "passenger_login.html")
+
+
+@app.route("/login/admin")
+def login_admin_page():
+    return send_from_directory("login", "admin_login.html")
+
+
+@app.route("/login/operator")
+def login_operator_page():
+    return send_from_directory("login", "operator_login.html")
+
+
+@app.route("/signup/passenger")
+def signup_passenger_page():
+    return send_from_directory("login", "passenger_signup.html")
+
+
+@app.route("/signup/operator")
+def signup_operator_page():
+    return send_from_directory("login", "operator_signup.html")
+
+
+@app.route("/reset-password")
+def reset_password_page():
+    return send_from_directory("login", "reset_password.html")
+
+
+@app.route("/login/<path:filename>")
+def login_asset(filename):
+    return send_from_directory("login", filename)
+
+
+@app.route("/passenger")
+def passenger_page():
+    return send_from_directory("passenger", "index.html")
+
+
+@app.route("/operator")
+def operator_page():
+    return send_from_directory("admin", "index.html")
+
+
+@app.route("/operator/<path:filename>")
+def operator_asset(filename):
+    return send_from_directory("admin", filename)
+
+
+@app.route("/sys-admin")
+def sysadmin_page():
+    return send_from_directory("sys-admin", "index.html")
+
+
+@app.route("/recharge")
+def recharge_page():
+    return send_from_directory("recharge", "index.html")
+
+
+# ==================== STATIC ASSETS (catch-all, MUST be last) ====================
+
+@app.route("/<folder>/<path:filename>")
+def folder_assets(folder, filename):
+    allowed = {"login", "passenger", "admin", "sys-admin", "recharge"}
+    if folder in allowed:
+        return send_from_directory(folder, filename)
+    return "Not found", 404
+
+
 # ==================== Start ====================
 
 if __name__ == "__main__":
     init_db()
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    print("RFID fare server (ESP32/WiFi). ESP32 posts taps to POST /ingest/tap")
+    app.run(host="0.0.0.0", port=5000, debug=False)
